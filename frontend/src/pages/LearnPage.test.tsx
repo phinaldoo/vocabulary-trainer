@@ -366,11 +366,13 @@ describe('Lernmodus', () => {
       : original(path, options));
     const user = userEvent.setup();
     render(<I18nProvider><MemoryRouter initialEntries={['/lernen?session=session-1']}><LearnPage /></MemoryRouter></I18nProvider>);
-    expect(await screen.findByRole('button', { name: 'Reveal card' })).toHaveFocus();
+    expect(await screen.findByRole('button', { name: 'Turn card over' })).toHaveFocus();
     await user.keyboard(`{${key}}`);
     expect(mockApi.mock.calls.some(([path]) => path.endsWith('/reviews'))).toBe(false);
     await user.tab();
     expect(await screen.findByRole('heading', { name: 'qarilo-82' })).toBeVisible();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Did not know' })).toHaveFocus();
     await user.tab();
     expect(screen.getByRole('button', { name: 'Knew it' })).toHaveFocus();
     await user.keyboard(`{${key}}`);
@@ -378,6 +380,60 @@ describe('Lernmodus', () => {
     const reviews = mockApi.mock.calls.filter(([path]) => path.endsWith('/reviews'));
     expect(reviews).toHaveLength(1);
     expect(JSON.parse(reviews[0]![1].body).response).toEqual({ type: 'self_assessment', known });
+  });
+
+  it.each(['Space', 'Enter', 'button', 'card'] as const)('keeps ratings unfocused after revealing with %s, so repeated Space cannot grade', async trigger => {
+    const user = userEvent.setup();
+    render(<StrictMode><I18nProvider><MemoryRouter initialEntries={['/lernen?session=session-1']}><LearnPage /></MemoryRouter></I18nProvider></StrictMode>);
+    const card = await screen.findByRole('button', { name: 'Turn card over' });
+    card.setPointerCapture = vi.fn();
+    if (trigger === 'button') await user.click(screen.getByRole('button', { name: 'Reveal card' }));
+    else if (trigger === 'card') await user.click(card);
+    else await user.keyboard(`[${trigger}]`);
+    await screen.findByRole('heading', { name: 'qarilo-82' });
+    expect(card).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Did not know' })).not.toHaveFocus();
+    await user.keyboard('[Space][Space][Space][Space]');
+    expect(screen.getByRole('heading', { name: 'qarilo-82' })).toBeVisible();
+    expect(mockApi.mock.calls.filter(([path]) => path.endsWith('/reveal'))).toHaveLength(1);
+    expect(mockApi.mock.calls.filter(([path]) => path.endsWith('/reviews'))).toHaveLength(0);
+    // Ratings remain reachable through deliberate keyboard navigation.
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Did not know' })).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(card).toHaveFocus();
+  });
+
+  it('restores safe card focus after delayed reveals, failed ratings, and the next card', async () => {
+    let resolveReveal!: (value: unknown) => void;
+    let rejectReview!: (reason: Error) => void;
+    let resolveReview!: (value: unknown) => void;
+    const original = mockApi.getMockImplementation()!;
+    mockApi.mockImplementation((path: string, options?: RequestInit) => {
+      if (path === '/study-sessions/session-1') return Promise.resolve({ ...session, total: 2,
+        cards: [...session.cards, { ...session.cards[0], item_id: 'item-2', prompt: 'next-word' }],
+      });
+      if (path.endsWith('/reveal')) return new Promise(resolve => { resolveReveal = resolve; });
+      if (path.endsWith('/reviews')) return new Promise((resolve, reject) => { resolveReview = resolve; rejectReview = reject; });
+      return original(path, options);
+    });
+    const user = userEvent.setup();
+    render(<StrictMode><I18nProvider><MemoryRouter initialEntries={['/lernen?session=session-1']}><LearnPage /></MemoryRouter></I18nProvider></StrictMode>);
+    const card = await screen.findByRole('button', { name: 'Turn card over' });
+    await user.keyboard('[Space]');
+    expect(card).toBeDisabled();
+    await user.keyboard('[Space][Space]');
+    await act(async () => resolveReveal({ solution: 'qarilo-82' }));
+    expect(card).toHaveFocus();
+    await user.keyboard('[ArrowRight]');
+    await act(async () => rejectReview(new Error('Temporary network error')));
+    expect(card).toHaveFocus();
+    await user.keyboard('[Space][Space]');
+    expect(mockApi.mock.calls.filter(([path]) => path.endsWith('/reviews'))).toHaveLength(1);
+    await user.keyboard('[ArrowRight]');
+    await act(async () => resolveReview({ reviewed: 1, correct_reviewed: 1, complete: false }));
+    expect(screen.getByRole('heading', { name: 'next-word' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Turn card over' })).toHaveFocus();
   });
 
   it.each([-90, 90])('rates only a deliberate horizontal swipe on the revealed side (%i px)', async dx => {

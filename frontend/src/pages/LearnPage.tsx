@@ -204,6 +204,7 @@ function Study({ session, setSession, leave, specialVerbs }: { session: StudySes
   const startedAt = useRef(Date.now());
   const inputRef = useRef<HTMLInputElement>(null);
   const actionRef = useRef<HTMLButtonElement>(null);
+  const cardRef = useRef<HTMLButtonElement>(null);
   const inFlightRef = useRef(false);
   const mountedRef = useRef(true);
   const reviewAttemptRef = useRef<{ cardId: string; body: Record<string, unknown> } | null>(null);
@@ -278,7 +279,8 @@ function Study({ session, setSession, leave, specialVerbs }: { session: StudySes
   // restore focus to the previous card after an asynchronous review.
   useLayoutEffect(() => {
     if (submitting) return;
-    const target = session.input_mode === 'reveal' || checked ? actionRef.current : inputRef.current;
+    // A revealed flashcard must never focus a rating: Space/Enter would submit it.
+    const target = session.input_mode === 'reveal' ? cardRef.current : checked ? actionRef.current : inputRef.current;
     target?.focus();
   }, [checked, revealed, submitting, session.input_mode]);
 
@@ -296,7 +298,7 @@ function Study({ session, setSession, leave, specialVerbs }: { session: StudySes
       const onCard = target?.closest('.card-turn-target');
       const onReviewControl = onCard || target?.closest('.continue-button, .binary-rating');
       if (session.input_mode === 'reveal' && !event.shiftKey) {
-        if (event.key === 'Tab' && (onCard || (!revealed && (!interactive || onReviewControl)))) {
+        if (event.key === 'Tab' && !revealed && (!interactive || onReviewControl)) {
           // Let Tab continue through the controls. Shift+Tab always navigates back.
           void turnCard();
         } else if (!revealed && !interactive && (event.key === ' ' || event.key === 'Enter')) {
@@ -337,15 +339,15 @@ function Study({ session, setSession, leave, specialVerbs }: { session: StudySes
       <header className="study-header"><button className="icon-button" type="button" disabled={submitting} onClick={() => leave()} aria-label={t('learn.leave')}><ArrowLeft /></button><div><span>{card.section_title ?? session.deck_title}</span><small>{promptLabel} → {answerLabel}</small></div><strong>{number(session.reviewed + 1)} <span>{t('common.of')} {number(session.total)}</span></strong></header>
       <div className="study-progress" role="progressbar" aria-label={t('nav.progress')} aria-valuenow={session.reviewed} aria-valuemin={0} aria-valuemax={session.total}><span style={{ width: `${progress}%` }} /></div>
       <section className="study-stage">
-        {session.input_mode === 'reveal' ? <ReviewCard revealed={revealed} busy={submitting} turn={turnCard} rate={rate}>
+        {session.input_mode === 'reveal' ? <ReviewCard turnRef={cardRef} revealed={revealed} busy={submitting} turn={turnCard} rate={rate}>
           {front}
           {revealed && <div className="card-face card-back"><div className="card-meta"><span>{t('learn.solution', { language: answerLabel })}</span><CheckCircle2 /></div><p>{t('learn.solutionIs')}</p><h2 lang={card.answer_language}>{solution}</h2><CardMetadata metadata={card.metadata} /></div>}
         </ReviewCard> : <div className="flashcard">{front}</div>}
 
         {session.input_mode === 'typing' && !checked && <form className="answer-form" onSubmit={check}><label htmlFor="answer">{t('learn.yourAnswer')}</label><div><input ref={inputRef} id="answer" autoComplete="off" value={answer} onChange={(event) => setAnswer(event.target.value)} placeholder={t('learn.answerPlaceholder', { language: answerLabel })} /><button className="button primary" disabled={!answer.trim() || submitting}>{t('learn.check')} <ArrowRight /></button></div></form>}
         {session.input_mode === 'typing' && checked && <section className={`answer-result ${checked.correct ? 'correct' : 'incorrect'}`}><header className="answer-result-header">{checked.correct ? <Check /> : <X />}<div className="answer-result-copy"><strong>{checked.correct ? t('landing.correct') : checked.missing_meanings?.length ? t('learn.incomplete') : t('learn.notQuite')}</strong>{!checked.correct && !!checked.missing_meanings?.length && <span>{t('learn.missingMeanings')} <b lang={card.answer_language}>{checked.missing_meanings.join(' · ')}</b></span>}<span>{t('learn.solutionInline')} <HighlightedSolution solution={checked.solution} answer={answer} language={card.answer_language} /></span></div></header>{!checked.correct && <button type="button" className="button secondary accept-answer-button" disabled={submitting} onClick={() => void rate(2, true)}><Check /> {t('learn.acceptAnswer')}</button>}<div className="rating-grid">{ratingOptions.map((option) => <button type="button" key={option.value} className={option.tone} disabled={submitting} onClick={() => void rate(option.value)}>{option.value === 0 && <RotateCcw />}<span>{t(option.label as MessageKey)}<small>{t('learn.key', { key: option.key })}</small></span></button>)}</div><button ref={actionRef} type="button" className="button primary next-card-button" disabled={submitting} onClick={() => void rate(checked.correct ? 2 : 0)}>{t('learn.nextCard')} <small>{t('learn.key', { key: 'Enter' })}</small><ArrowRight /></button></section>}
-        {session.input_mode === 'reveal' && !revealed && <button ref={actionRef} className="button primary large continue-button" disabled={submitting} aria-keyshortcuts="Tab" onClick={() => void turnCard()}>{t('learn.flip')} <Layers3 /></button>}
-        {session.input_mode === 'reveal' && revealed && <div className="binary-rating"><button ref={actionRef} className="button secondary no" aria-keyshortcuts="ArrowLeft 1" disabled={submitting} onClick={() => void rate(false)}><X /> {t('learn.didNotKnow')} <kbd aria-hidden="true">←</kbd></button><button className="button secondary yes" aria-keyshortcuts="ArrowRight 2" disabled={submitting} onClick={() => void rate(true)}><Check /> {t('learn.didKnow')} <kbd aria-hidden="true">→</kbd></button></div>}
+        {session.input_mode === 'reveal' && !revealed && <button className="button primary large continue-button" disabled={submitting} aria-keyshortcuts="Tab" onClick={() => void turnCard()}>{t('learn.flip')} <Layers3 /></button>}
+        {session.input_mode === 'reveal' && revealed && <div className="binary-rating"><button className="button secondary no" aria-keyshortcuts="ArrowLeft 1" disabled={submitting} onClick={() => void rate(false)}><X /> {t('learn.didNotKnow')} <kbd aria-hidden="true">←</kbd></button><button className="button secondary yes" aria-keyshortcuts="ArrowRight 2" disabled={submitting} onClick={() => void rate(true)}><Check /> {t('learn.didKnow')} <kbd aria-hidden="true">→</kbd></button></div>}
         {session.input_mode === 'reveal' && <p className="review-card-hint" id="review-card-hint">{t(revealed ? 'learn.swipeHint' : 'learn.turnHint')}</p>}
         {error && <p className="form-error centered" role="alert">{error}</p>}
       </section>
