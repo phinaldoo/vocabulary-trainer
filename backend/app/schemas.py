@@ -84,6 +84,7 @@ class UserPublic(BaseModel):
     input_mode: InputMode
     selection_mode: SelectionMode = "scheduled"
     selected_deck_id: uuid.UUID | None
+    selected_verb_deck_id: uuid.UUID | None
     selected_section_id: uuid.UUID | None
     selected_section_ids: list[uuid.UUID] | None = None
     created_at: datetime
@@ -328,7 +329,7 @@ class StudySessionCreate(BaseModel):
     direction: Direction
     input_mode: InputMode
     selection_mode: SelectionMode = "scheduled"
-    limit: int = Field(ge=1, le=50)
+    limit: int = Field(ge=1, le=500)
 
     @model_validator(mode="after")
     def normalize_sections(self) -> StudySessionCreate:

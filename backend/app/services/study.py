@@ -115,6 +115,7 @@ async def create_study_session(
     payload: StudySessionCreate,
 ) -> StudySessionPublic:
     await lock_learning_state(db, user.id)
+    await db.refresh(user)
     deck = await db.scalar(
         select(Deck).where(Deck.id == payload.deck_id, Deck.status == "published")
     )
@@ -246,6 +247,8 @@ async def create_study_session(
         user.direction = payload.direction
         user.input_mode = payload.input_mode
         user.selection_mode = payload.selection_mode
+    else:
+        user.selected_verb_deck_id = deck.id
     await db.commit()
     return await get_study_session(db, user.id, study_session.id)
 

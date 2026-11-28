@@ -1,3 +1,4 @@
+import { DeckSelect } from '../components/DeckSelect';
 import { CardMetadata } from '../components/CardMetadata';
 import {
   ArrowLeft,
@@ -10,6 +11,7 @@ import {
   RotateCcw,
   Search,
   Sparkles,
+  SlidersHorizontal,
   X,
 } from 'lucide-react';
 import { FormEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -20,7 +22,7 @@ import { useAuth } from '../auth/AuthContext';
 import { PageError, PageLoading } from '../components/PageState';
 import { HighlightedSolution } from '../components/HighlightedSolution';
 import type { Deck, Direction, InputMode, ReviewResult, Section, SelectionMode, StudySession } from '../types';
-import { isSpecialVerbDeck, learnPath } from '../lib/learningMode';
+import { cardCountOptions, isSpecialVerbDeck, learnPath, resolveDeck } from '../lib/learningMode';
 import { useI18n } from '../i18n';
 import type { MessageKey } from '../i18n/messages';
 
@@ -86,17 +88,14 @@ function Setup({ decks, start, specialVerbs }: { decks: Deck[]; start(config: St
   const { number, t } = useI18n();
   const [params, setParams] = useSearchParams();
   const requestedDeck = params.get('deck');
-  const initialDeckId = decks.some((deck) => deck.id === requestedDeck)
-    ? requestedDeck!
-    : decks.some((deck) => deck.id === user?.selected_deck_id)
-      ? user!.selected_deck_id!
-      : decks[0]?.id ?? '';
-  const [deckId, setDeckId] = useState(initialDeckId);
-  const [sectionIds, setSectionIds] = useState<string[]>(() => {
+  const remembered = specialVerbs ? user?.selected_verb_deck_id : user?.selected_deck_id;
+  const deck = resolveDeck(decks, requestedDeck, remembered);
+  const deckId = deck?.id ?? '';
+  const sectionIds = (() => {
     if (params.has('section')) return [...new Set(params.getAll('section').filter(Boolean))];
-    if (requestedDeck || specialVerbs) return [];
+    if (requestedDeck || specialVerbs || deckId !== user?.selected_deck_id) return [];
     return user?.selected_section_ids ?? (user?.selected_section_id ? [user.selected_section_id] : []);
-  });
+  })();
   const requestedDirection = params.get('direction');
   const [direction, setDirection] = useState<Direction>(
     requestedDirection === 'forward' || requestedDirection === 'reverse' || requestedDirection === 'mixed'
@@ -109,16 +108,20 @@ function Setup({ decks, start, specialVerbs }: { decks: Deck[]; start(config: St
       ? requestedSelection : specialVerbs ? 'scheduled' : user?.selection_mode ?? 'scheduled',
   );
   const [limit, setLimit] = useState(user?.daily_goal ?? 12);
+  const [savingDeck, setSavingDeck] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState('');
-  const sections = useResource(() => api<Section[]>(`/sections?deck_id=${deckId}`), deckId);
-  const deck = decks.find((entry) => entry.id === deckId) ?? decks[0];
+  const sections = useResource(async () => ({
+    deckId,
+    items: await api<Section[]>(`/sections?deck_id=${deckId}`),
+  }), deckId);
+  const availableSections = sections.data?.deckId === deckId ? sections.data.items : null;
 
   useEffect(() => {
-    if (sections.loading || sections.error || !sections.data) return;
-    const valid = sectionIds.filter((id) => sections.data!.some((section) => section.id === id && section.deck_id === deckId));
+    if (sections.loading || sections.error || !availableSections) return;
+    const valid = sectionIds.filter((id) => availableSections.some((section) => section.id === id));
     if (valid.length !== sectionIds.length) selectSection(valid);
-  }, [sectionIds, sections.data, sections.loading, sections.error, deckId]);
+  }, [sectionIds, availableSections, sections.loading, sections.error, deckId]);
 
   async function begin() {
     if (!deck) return;
@@ -134,8 +137,6 @@ function Setup({ decks, start, specialVerbs }: { decks: Deck[]; start(config: St
   }
 
   function selectDeck(value: string) {
-    setDeckId(value);
-    setSectionIds([]);
     const next = new URLSearchParams(params);
     next.set('deck', value);
     next.delete('section');
@@ -143,7 +144,6 @@ function Setup({ decks, start, specialVerbs }: { decks: Deck[]; start(config: St
   }
 
   function selectSection(value: string[]) {
-    setSectionIds(value);
     const next = new URLSearchParams(params);
     next.delete('section');
     for (const id of value) next.append('section', id);
@@ -152,22 +152,22 @@ function Setup({ decks, start, specialVerbs }: { decks: Deck[]; start(config: St
   }
 
   if (!deck) return null;
-  const sectionTitle = sections.data?.filter((section) => sectionIds.includes(section.id)).map((section) => section.title).join(', ');
+  const sectionTitle = availableSections?.filter((section) => sectionIds.includes(section.id)).map((section) => section.title).join(', ');
 
   return (
     <main className="page-wrap learn-setup">
       <header className="page-header"><p className="section-kicker">{t(specialVerbs ? 'verbs.title' : 'learn.newSession')}</p><h1>{t('learn.whatToday')}</h1><p>{t('learn.setupIntro')}</p></header>
 
       <section className="setup-section panel">
-        <div className="setup-heading"><span>1</span><div><h2>{t('learn.chooseDeckSection')}</h2><p>{t('learn.managedContent')}</p></div></div>
-        <label className="deck-select"><span>{t('common.deck')}</span><div className="select-wrap"><select value={deck.id} onChange={(event) => selectDeck(event.target.value)}>{decks.map((entry) => <option value={entry.id} key={entry.id}>{entry.title} · {entry.front_label} → {entry.back_label}</option>)}</select><ChevronDown /></div></label>
-        {sections.loading ? <PageLoading label={t('common.sectionsLoading')} /> : sections.error ? <PageError message={sections.error} retry={() => void sections.reload()} /> : sections.data ? <SectionPicker sections={sections.data} selected={sectionIds} onSelect={selectSection} /> : <PageError message={sections.error} retry={() => void sections.reload()} />}
+        <div className="setup-heading"><span><Layers3 aria-hidden="true" /></span><h2>{t('learn.chooseDeckSection')}</h2></div>
+        <label className="deck-select"><span>{t('common.deck')}</span><DeckSelect decks={decks} value={deck.id} onChange={selectDeck} onSavingChange={setSavingDeck} disabled={starting} showLanguages /></label>
+        {sections.loading ? <PageLoading label={t('common.sectionsLoading')} /> : sections.error ? <PageError message={sections.error} retry={() => void sections.reload()} /> : availableSections ? <SectionPicker sections={availableSections} selected={sectionIds} onSelect={selectSection} /> : <PageError message={sections.error} retry={() => void sections.reload()} />}
       </section>
 
       {deck.front_matcher === 'latin-principal-parts-v1' && <p className="panel verb-study-hint">{t('verbs.practiceHelp')}</p>}
       <section className="setup-two-column">
         <article className="setup-section panel">
-          <div className="setup-heading"><span>2</span><div><h2>{t('learn.studyMode')}</h2><p>{t('learn.chooseEachTime')}</p></div></div>
+          <div className="setup-heading"><span><Keyboard aria-hidden="true" /></span><h2>{t('learn.studyMode')}</h2></div>
           <div className="choice-cards">
             <button type="button" aria-pressed={mode === 'typing'} className={mode === 'typing' ? 'selected' : ''} onClick={() => setMode('typing')}>
               <span className="choice-icon"><Keyboard /></span><strong>{t('settings.typeAnswer')}</strong><small>{t('learn.typeAnswerText')}</small>{mode === 'typing' && <CheckCircle2 className="choice-check" />}
@@ -178,15 +178,15 @@ function Setup({ decks, start, specialVerbs }: { decks: Deck[]; start(config: St
           </div>
         </article>
         <article className="setup-section panel compact-settings">
-          <div className="setup-heading"><span>3</span><div><h2>{t('learn.directionSize')}</h2><p>{t('learn.matchGoal')}</p></div></div>
+          <div className="setup-heading"><span><SlidersHorizontal aria-hidden="true" /></span><h2>{t('learn.directionSize')}</h2></div>
           <label><span>{t('settings.direction')}</span><div className="select-wrap"><select value={direction} onChange={(event) => setDirection(event.target.value as Direction)}><option value="forward">{deck.front_label} → {deck.back_label}</option><option value="reverse">{deck.back_label} → {deck.front_label}</option><option value="mixed">{t('settings.mixed')}</option></select><ChevronDown /></div></label>
           <label><span>{t('learn.selectionMode')}</span><div className="select-wrap"><select aria-describedby="selection-help" value={selectionMode} onChange={(event) => { const value = event.target.value as SelectionMode; setSelectionMode(value); setParams((current) => { const next = new URLSearchParams(current); next.set('selection', value); return next; }, { replace: true }); }}>{(['scheduled', 'random', 'adaptive', 'mistakes'] as const).map((value) => <option key={value} value={value}>{t(`learn.selection.${value}`)}</option>)}</select><ChevronDown /></div></label>
           <p id="selection-help">{t(`learn.selectionHelp.${selectionMode}`)} {t('learn.randomSections')}</p>
-          <label><span>{t('learn.cardCount')}</span><div className="select-wrap"><select value={limit} onChange={(event) => setLimit(Number(event.target.value))}>{[5, 10, 12, 20, 30, 50].map((value) => <option key={value} value={value}>{t(value === 1 ? 'common.cardsOne' : 'common.cardsMany', { count: number(value) })}</option>)}</select><ChevronDown /></div></label>
+          <label><span>{t('learn.cardCount')}</span><div className="select-wrap"><select value={limit} onChange={(event) => setLimit(Number(event.target.value))}>{cardCountOptions(limit).map((value) => <option key={value} value={value}>{t(value === 1 ? 'common.cardsOne' : 'common.cardsMany', { count: number(value) })}</option>)}</select><ChevronDown /></div></label>
         </article>
       </section>
       {error && <p className="form-error centered" role="alert">{error}</p>}
-      <div className="setup-footer"><div><strong>{deck.title}</strong><span> · {sectionTitle || t('common.allSections')} · {t(`learn.selection.${selectionMode}`)} · {mode === 'typing' ? t('learn.modeTyping') : t('settings.revealCard')} · {t(limit === 1 ? 'common.cardsOne' : 'common.cardsMany', { count: number(limit) })}</span></div><button className="button primary large" type="button" disabled={starting || sections.loading || Boolean(sections.error) || !sections.data} onClick={() => void begin()}>{starting ? t('learn.preparing') : t('dashboard.start')} {!starting && <ArrowRight />}</button></div>
+      <div className="setup-footer"><div><strong>{deck.title}</strong><span> · {sectionTitle || t('common.allSections')} · {t(`learn.selection.${selectionMode}`)} · {mode === 'typing' ? t('learn.modeTyping') : t('settings.revealCard')} · {t(limit === 1 ? 'common.cardsOne' : 'common.cardsMany', { count: number(limit) })}</span></div><button className="button primary large" type="button" disabled={starting || savingDeck || sections.loading || Boolean(sections.error) || !availableSections} onClick={() => void begin()}>{starting ? t('learn.preparing') : t('dashboard.start')} {!starting && <ArrowRight />}</button></div>
     </main>
   );
 }
@@ -313,7 +313,7 @@ function Study({ session, setSession, leave, specialVerbs }: { session: StudySes
   return (
     <main className="study-shell">
       <header className="study-header"><button className="icon-button" type="button" disabled={submitting} onClick={() => leave()} aria-label={t('learn.leave')}><ArrowLeft /></button><div><span>{card.section_title ?? session.deck_title}</span><small>{promptLabel} → {answerLabel}</small></div><strong>{number(session.reviewed + 1)} <span>{t('common.of')} {number(session.total)}</span></strong></header>
-      <div className="study-progress"><span style={{ width: `${progress}%` }} /></div>
+      <div className="study-progress" role="progressbar" aria-label={t('nav.progress')} aria-valuenow={session.reviewed} aria-valuemin={0} aria-valuemax={session.total}><span style={{ width: `${progress}%` }} /></div>
       <section className="study-stage">
         <div className={`flashcard ${resultVisible ? 'revealed' : ''} ${session.input_mode === 'reveal' ? 'flip-mode' : ''}`}>
           <div className="card-face card-front">
@@ -362,7 +362,9 @@ export function LearnPage({ specialVerbs = false }: { specialVerbs?: boolean }) 
 
   async function start(config: StartConfig) {
     const next = await api<StudySession>('/study-sessions', { method: 'POST', body: JSON.stringify(config) });
-    if (user && next.kind !== 'special_verbs' && !specialVerbs) {
+    if (user && specialVerbs) {
+      updateUser({ ...user, selected_verb_deck_id: config.deck_id });
+    } else if (user && next.kind !== 'special_verbs' && !specialVerbs) {
       updateUser({
         ...user,
         selected_deck_id: config.deck_id,

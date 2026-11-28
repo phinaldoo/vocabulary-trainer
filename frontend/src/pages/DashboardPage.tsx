@@ -16,7 +16,7 @@ import { PageError, PageLoading } from '../components/PageState';
 import type { Dashboard } from '../types';
 import { useI18n } from '../i18n';
 
-type DashboardStat = { label: string; value: number; suffix: string; icon: LucideIcon };
+type DashboardStat = { label: string; value: number; suffix?: string; icon: LucideIcon };
 
 function greetingKey() {
   const hour = new Date().getHours();
@@ -28,7 +28,7 @@ function greetingKey() {
 export function DashboardPage() {
   const { user } = useAuth();
   const { date, number, t } = useI18n();
-  const resource = useResource(() => api<Dashboard>('/dashboard'));
+  const resource = useResource(() => api<Dashboard>('/dashboard'), user?.selected_deck_id ?? 'default');
   if (resource.loading) return <PageLoading label={t('dashboard.loading')} />;
   if (!resource.data) return <PageError message={resource.error} retry={() => void resource.reload()} />;
   const data = resource.data;
@@ -36,25 +36,26 @@ export function DashboardPage() {
   const deck = data.deck;
   const maximum = Math.max(...data.weekly_activity.map((day) => day.count), 1);
   const stats: DashboardStat[] = [
-    { label: t('dashboard.learnedToday'), value: data.reviewed_today, suffix: t(data.reviewed_today === 1 ? 'common.cardsOne' : 'common.cardsMany', { count: number(data.reviewed_today) }), icon: Clock3 },
+    { label: t('dashboard.learnedToday'), value: data.reviewed_today, icon: Clock3 },
     { label: t('dashboard.startedTotal'), value: data.learned_count, suffix: t('dashboard.ofTotal', { count: number(data.total_count) }), icon: BookOpen },
-    { label: t('dashboard.mastered'), value: data.mastered_count, suffix: t(data.mastered_count === 1 ? 'common.cardsOne' : 'common.cardsMany', { count: number(data.mastered_count) }), icon: BookCheck },
+    { label: t('dashboard.mastered'), value: data.mastered_count, icon: BookCheck },
   ];
 
   return (
     <main className="page-wrap dashboard-page">
       <header className="page-header horizontal">
-        <div><p className="section-kicker">{t('dashboard.overview')}</p><h1>{t(greetingKey())}, {user?.display_name.split(' ')[0]}.</h1></div>
+        <div><p className="section-kicker">{date(new Date(), { weekday: 'long', month: 'long', day: 'numeric' })}</p><h1>{t(greetingKey())}, {user?.display_name.split(' ')[0]}.</h1></div>
       </header>
 
       <section className="dashboard-hero-grid">
         <article className="learn-today-card">
-          <div className="orb" aria-hidden="true" />
+          <div className="paper-fan" aria-hidden="true"><i /><i /><i /></div>
           <div className="learn-card-top"><span><Sparkles /> {t('dashboard.learnToday')}</span><small>{t(Math.max(2, Math.ceil(data.due_count / 3)) === 1 ? 'common.minutesOne' : 'common.minutesMany', { count: number(Math.max(2, Math.ceil(data.due_count / 3))) })}</small></div>
           <h2>{data.due_count > 0 ? t(data.due_count === 1 ? 'dashboard.cardsWaitingOne' : 'dashboard.cardsWaitingMany', { count: number(data.due_count) }) : t('dashboard.doneToday')}</h2>
+          <p className="hero-deck-name"><BookOpen aria-hidden="true" />{deck.title}</p>
           <div className="learn-card-bottom">
             <Link className="button light" to="/lernen">{data.reviewed_today ? t('dashboard.continue') : t('dashboard.start')} <ArrowRight /></Link>
-            <Link className="button light random-practice-link" to={`/lernen?deck=${data.deck!.id}&selection=random&section=`}>{t('learn.randomPractice')} <ArrowRight /></Link>
+            <Link className="button random-practice-link" to={`/lernen?deck=${deck.id}&selection=random&section=`}>{t('learn.randomPractice')} <ArrowRight /></Link>
             {data.reviewed_today > 0 && <span>{t('dashboard.reviewedToday', { count: number(data.reviewed_today) })}</span>}
           </div>
         </article>
@@ -66,7 +67,7 @@ export function DashboardPage() {
 
       <section className="stat-grid" aria-label={t('dashboard.statsLabel')}>
         {stats.map(({ label, value, suffix, icon: Icon }) => (
-          <article className="stat-card panel" key={label}><div><small>{label}</small><Icon className="stat-icon" /></div><strong>{number(value)}</strong><p>{suffix}</p></article>
+          <article className="stat-card panel" key={label}><div><small>{label}</small><Icon className="stat-icon" /></div><strong>{number(value)}</strong>{suffix && <p>{suffix}</p>}</article>
         ))}
       </section>
 
@@ -75,7 +76,7 @@ export function DashboardPage() {
           <header><div><h2>{t('dashboard.yourWeek')}</h2><p>{t('dashboard.reviewedCards')}</p></div><Link to="/fortschritt">{t('dashboard.details')} <MoveUpRight /></Link></header>
           <div className="activity-chart" role="img" aria-label={t('dashboard.activityLabel', { days: data.weekly_activity.map((day) => `${date(`${day.date}T12:00:00`, { weekday: 'short' })} ${number(day.count)}`).join(', ') })}>
             {data.weekly_activity.map((day) => (
-              <div key={day.date} className={day.today ? 'today' : ''}><span className="bar-shell"><span style={{ height: `${Math.max(8, (day.count / maximum) * 100)}%` }} /></span><small>{date(`${day.date}T12:00:00`, { weekday: 'short' })}</small></div>
+              <div key={day.date} className={day.today ? 'today' : ''}><span className="bar-shell"><span style={{ height: `${(day.count / maximum) * 100}%` }} /></span><small>{date(`${day.date}T12:00:00`, { weekday: 'short' })}</small></div>
             ))}
           </div>
         </article>
