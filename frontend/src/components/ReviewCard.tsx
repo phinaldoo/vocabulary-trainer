@@ -1,0 +1,79 @@
+import { useRef, useState } from 'react';
+import type { PointerEvent, ReactNode } from 'react';
+import { useI18n } from '../i18n';
+
+type Props = {
+  children: ReactNode;
+  revealed: boolean;
+  busy: boolean;
+  turn(): void;
+  rate(known: boolean): void;
+};
+
+const tapSlop = 8;
+const swipeDistance = 64;
+
+export function ReviewCard({ children, revealed, busy, turn, rate }: Props) {
+  const { t } = useI18n();
+  const pointer = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
+  const suppressClick = useRef(false);
+  const [offset, setOffset] = useState(0);
+
+  function cancel() {
+    pointer.current = null;
+    suppressClick.current = true;
+    setOffset(0);
+  }
+
+  function start(event: PointerEvent<HTMLButtonElement>) {
+    if (!event.isPrimary) {
+      cancel();
+      return;
+    }
+    if (busy || event.button !== 0) return;
+    pointer.current = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+    suppressClick.current = false;
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function move(event: PointerEvent<HTMLButtonElement>) {
+    const start = pointer.current;
+    if (!start || start.id !== event.pointerId) return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) <= tapSlop && !start.moved) return;
+    start.moved = true;
+    if (Math.abs(dy) > Math.abs(dx)) {
+      cancel();
+      return;
+    }
+    if (revealed) setOffset(Math.max(-90, Math.min(90, dx * 0.55)));
+  }
+
+  function finish(event: PointerEvent<HTMLButtonElement>) {
+    const start = pointer.current;
+    if (!start || start.id !== event.pointerId) return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    suppressClick.current = start.moved || Math.max(Math.abs(dx), Math.abs(dy)) > tapSlop;
+    pointer.current = null;
+    setOffset(0);
+    if (revealed && !busy && Math.abs(dx) >= swipeDistance && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      rate(dx > 0);
+    }
+  }
+
+  return <div className="review-viewport">
+    <div className={`flashcard flip-mode${revealed ? ' revealed' : ''}`}
+      style={offset ? { transform: `translateX(${offset}px) rotate(${offset / 22}deg)`, transition: 'none' } : undefined}>
+      {children}
+      <button type="button" className="card-turn-target" disabled={busy}
+        aria-label={t('learn.turnCard')} aria-describedby="review-card-hint"
+        onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={cancel}
+        onLostPointerCapture={() => { if (pointer.current) cancel(); }}
+        onClick={event => {
+          if (!suppressClick.current || event.detail === 0) turn();
+        }} />
+    </div>
+  </div>;
+}
