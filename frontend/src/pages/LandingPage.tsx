@@ -2,6 +2,7 @@ import { ArrowRight, Check, BookOpen, Keyboard, Layers3, RotateCcw, ShieldCheck 
 import { Link, Navigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { Brand } from '../components/Brand';
+import { ThemeSelect } from '../components/ThemeSelect';
 import { useI18n } from '../i18n';
 
 export function LandingPage() {
@@ -14,6 +15,7 @@ export function LandingPage() {
       <header className="landing-header">
         <Brand />
         <nav className="landing-actions" aria-label={t('landing.accountAccess')}>
+          <ThemeSelect compact />
           <Link className="text-link" to="/anmelden">{t('landing.signIn')}</Link>
           <Link className="button dark small" to="/registrieren">{t('landing.createAccount')}</Link>
         </nav>

@@ -4,6 +4,7 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { Brand } from '../components/Brand';
+import { ThemeSelect } from '../components/ThemeSelect';
 import { useI18n } from '../i18n';
 
 export function AuthPage({ register = false }: { register?: boolean }) {
@@ -47,6 +48,7 @@ export function AuthPage({ register = false }: { register?: boolean }) {
         <div className="paper-fan" aria-hidden="true"><i /><i /><i /></div>
       </section>
       <section className="auth-form-side">
+        <div className="auth-theme"><ThemeSelect compact /></div>
         <Link className="back-link" to="/willkommen"><ArrowLeft /> {t('common.back')}</Link>
         <form className="auth-card" onSubmit={submit}>
           <p className="section-kicker">{register ? t('landing.createAccount') : t('landing.signIn')}</p>

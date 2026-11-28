@@ -1,4 +1,5 @@
 import { ProgressReset } from '../components/ProgressReset';
+import { ThemeSelect } from '../components/ThemeSelect';
 import { AlertTriangle, Check, ChevronDown, LogOut, Mail, Save, Trash2, UserRound } from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -119,6 +120,8 @@ export function SettingsPage() {
     <section className="settings-grid">
       <section className="panel settings-form">
         <header><span className="panel-icon violet"><Save /></span><div><h2>{t('settings.learning')}</h2><p>{t('settings.learningIntro')}</p></div></header>
+        <ThemeSelect />
+        <p className="theme-hint">{t('theme.deviceHint')}</p>
         <label><span>{t('common.language')}</span><div className="select-wrap"><select value={interfaceLanguage} onChange={(event) => { const next = event.target.value as UiLanguage; setInterfaceLanguage(next); setLanguage(next); save({ language: next }); }}>{supportedLanguages.map((value) => <option key={value} value={value}>{languageNames[value]}</option>)}</select><ChevronDown /></div></label>
         {selectedDeck && <><label><span>{t('settings.defaultDeck')}</span><div className="select-wrap"><select value={selectedDeck.id} onChange={(event) => { setDeckId(event.target.value); setSectionId(''); save({ selected_deck_id: event.target.value, selected_section_id: null }); }}>{decks.data?.map((deck) => <option key={deck.id} value={deck.id}>{deck.title}</option>)}</select><ChevronDown /></div></label><label><span>{t('settings.defaultSection')}</span><div className="select-wrap"><select value={sectionId} onChange={(event) => { setSectionId(event.target.value); save({ selected_section_id: event.target.value || null }); }}><option value="">{t('common.allSections')}</option>{sectionId === 'multiple' && <option value="multiple" disabled>{sections.data?.filter((section) => user.selected_section_ids?.includes(section.id)).map((section) => section.title).join(', ') || t('learn.chooseSection')}</option>}{sections.data?.map((section) => <option key={section.id} value={section.id}>{section.title}</option>)}</select><ChevronDown /></div></label></>}
         <label><span>{t('settings.dailyGoal')}</span><div className="select-wrap"><select value={dailyGoal} onChange={(event) => { setDailyGoal(Number(event.target.value)); save({ daily_goal: Number(event.target.value) }); }}>{cardCountOptions(dailyGoal).map((value) => <option key={value} value={value}>{t(value === 1 ? 'common.cardsOne' : 'common.cardsMany', { count: value })}</option>)}</select><ChevronDown /></div></label>

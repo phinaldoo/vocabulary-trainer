@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import type { PointerEvent, ReactNode } from 'react';
+import type { PointerEvent, ReactNode, Ref } from 'react';
 import { useI18n } from '../i18n';
 
 type Props = {
@@ -8,12 +8,13 @@ type Props = {
   busy: boolean;
   turn(): void;
   rate(known: boolean): void;
+  turnRef: Ref<HTMLButtonElement>;
 };
 
 const tapSlop = 8;
 const swipeDistance = 64;
 
-export function ReviewCard({ children, revealed, busy, turn, rate }: Props) {
+export function ReviewCard({ children, revealed, busy, turn, rate, turnRef }: Props) {
   const { t } = useI18n();
   const pointer = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
   const suppressClick = useRef(false);
@@ -67,7 +68,7 @@ export function ReviewCard({ children, revealed, busy, turn, rate }: Props) {
     <div className={`flashcard flip-mode${revealed ? ' revealed' : ''}`}
       style={offset ? { transform: `translateX(${offset}px) rotate(${offset / 22}deg)`, transition: 'none' } : undefined}>
       {children}
-      <button type="button" className="card-turn-target" disabled={busy}
+      <button ref={turnRef} type="button" className="card-turn-target" disabled={busy}
         aria-label={t('learn.turnCard')} aria-describedby="review-card-hint"
         onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={cancel}
         onLostPointerCapture={() => { if (pointer.current) cancel(); }}
