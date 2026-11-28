@@ -7,8 +7,9 @@ import { LearnPage } from './LearnPage';
 import { I18nProvider } from '../i18n';
 
 const mockApi = vi.hoisted(() => vi.fn());
+const mockRememberDeck = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 const mockUpdateUser = vi.hoisted(() => vi.fn());
-const mockPreference = vi.hoisted(() => ({ selection: 'scheduled', sections: [] as string[] }));
+const mockPreference = vi.hoisted(() => ({ selection: 'scheduled', verbDeck: '', sections: [] as string[] }));
 
 vi.mock('../api/client', async () => {
   const actual = await vi.importActual<typeof import('../api/client')>('../api/client');
@@ -28,12 +29,14 @@ vi.mock('../auth/AuthContext', () => ({
       input_mode: 'typing',
       selection_mode: mockPreference.selection,
       selected_deck_id: 'deck-1',
+      selected_verb_deck_id: mockPreference.verbDeck,
       selected_section_id: null,
       selected_section_ids: mockPreference.sections,
       created_at: '2026-08-30T10:00:00Z',
     },
     refresh: vi.fn().mockResolvedValue(undefined),
     updateUser: mockUpdateUser,
+    rememberDeck: mockRememberDeck,
   }),
 }));
 
@@ -69,6 +72,7 @@ describe('Lernmodus', () => {
     mockUpdateUser.mockReset();
     mockPreference.selection = 'scheduled';
     mockPreference.sections = [];
+    mockPreference.verbDeck = '';
     mockApi.mockImplementation((path: string, options?: RequestInit) => {
       if (path === '/decks?kind=all') return Promise.resolve([deck]);
       if (path === '/sections?deck_id=deck-1') return Promise.resolve([section]);
@@ -104,13 +108,25 @@ describe('Lernmodus', () => {
     await user.click(await screen.findByRole('button', { name: /u-Perfekt/ }));
     await user.click(screen.getByRole('button', { name: 'Start learning' }));
     await screen.findByRole('heading', { name: 'nuvexa-47' });
-    expect(mockUpdateUser).not.toHaveBeenCalled();
+    expect(mockUpdateUser).toHaveBeenCalledWith(expect.objectContaining({ selected_deck_id: 'deck-1', selected_verb_deck_id: 'verbs' }));
     await user.click(screen.getByRole('link', { name: 'Normal practice' }));
     expect(await screen.findByRole('combobox', { name: 'Deck' })).toHaveValue('deck-1');
     expect(screen.queryByRole('option', { name: /Special verbs/ })).not.toBeInTheDocument();
     expect(await screen.findByRole('button', { name: /Generated samples/ })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('combobox', { name: 'Card selection' })).toHaveValue('adaptive');
     expect(screen.getByRole('combobox', { name: 'Question direction' })).toHaveValue('forward');
+  });
+
+  it.each([
+    ['remembered', '', 'remembered'],
+    ['remembered', '?deck=first', 'first'],
+    ['archived', '', 'first'],
+  ])('opens the available verb collection for preference %s and link %s', async (saved, query, expected) => {
+    mockPreference.verbDeck = saved;
+    const verbs = ['first', 'remembered'].map(id => ({ ...deck, id, front_matcher: 'latin-principal-parts-v1' }));
+    mockApi.mockImplementation((path: string) => Promise.resolve(path === '/decks?kind=all' ? verbs : []));
+    render(<I18nProvider><MemoryRouter initialEntries={[`/verben/lernen${query}`]}><LearnPage specialVerbs /></MemoryRouter></I18nProvider>);
+    expect(await screen.findByRole('combobox', { name: 'Deck' })).toHaveValue(expected);
   });
 
   it.each(['deck=verbs', 'session=session-1'])('redirects old verb links to the dedicated mode: %s', async (query) => {
@@ -262,6 +278,15 @@ describe('Lernmodus', () => {
     expect(screen.getByRole('button', { name: /More samples/ })).toHaveAttribute('aria-pressed', 'true');
   });
 
+  it.each([100, 250, 500])('starts a %i-card session', async count => {
+    const user = userEvent.setup();
+    render(<I18nProvider><MemoryRouter><LearnPage /></MemoryRouter></I18nProvider>);
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Number of cards' }), String(count));
+    await user.click(screen.getByRole('button', { name: 'Start learning' }));
+    const request = mockApi.mock.calls.find(([path]) => path === '/study-sessions');
+    expect(JSON.parse(request?.[1].body)).toMatchObject({ limit: count });
+  });
+
   it('clears selected sections when switching decks', async () => {
     const original = mockApi.getMockImplementation()!;
     mockApi.mockImplementation((path: string, options?: RequestInit) => {
@@ -273,6 +298,7 @@ describe('Lernmodus', () => {
     render(<I18nProvider><MemoryRouter initialEntries={['/lernen?deck=deck-1&section=section-49']}><LearnPage /></MemoryRouter></I18nProvider>);
     await screen.findByRole('button', { name: /Generated samples/ });
     await user.selectOptions(screen.getByRole('combobox', { name: 'Deck' }), 'deck-2');
+    expect(mockRememberDeck).toHaveBeenCalledWith('deck-2');
     await screen.findByRole('button', { name: /Other section/ });
     expect(screen.getByRole('button', { name: /All sections/ })).toHaveAttribute('aria-pressed', 'true');
     await user.click(screen.getByRole('button', { name: /Start learning/ }));
@@ -318,6 +344,7 @@ describe('Lernmodus', () => {
     });
     expect(mockUpdateUser).toHaveBeenCalledWith(expect.objectContaining({
       selected_deck_id: 'deck-1',
+      selected_verb_deck_id: mockPreference.verbDeck,
       selected_section_id: 'section-49',
       input_mode: 'reveal',
       direction: 'forward',

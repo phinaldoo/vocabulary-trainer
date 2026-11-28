@@ -44,7 +44,7 @@ export function AuthPage({ register = false }: { register?: boolean }) {
           <h1>{register ? t('auth.registerHero') : t('auth.loginHero')}</h1>
           <p>{t('auth.heroText')}</p>
         </div>
-        <small>{t('auth.footer')}</small>
+        <div className="paper-fan" aria-hidden="true"><i /><i /><i /></div>
       </section>
       <section className="auth-form-side">
         <Link className="back-link" to="/willkommen"><ArrowLeft /> {t('common.back')}</Link>

@@ -12,6 +12,7 @@ type AuthContextValue = {
   register(email: string, password: string, displayName: string): Promise<void>;
   logout(): Promise<void>;
   refresh(): Promise<void>;
+  rememberDeck(deckId: string): Promise<void>;
   updateUser(user: User): void;
   clearUser(): void;
 };
@@ -89,6 +90,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             // Logging out locally remains useful while the server is unavailable.
           }
         }
+      },
+      async rememberDeck(deckId) {
+        const saved = await api<User>(`/account/selected-deck/${deckId}`, { method: 'PUT' });
+        setUser(current => {
+          if (!current || saved.id !== current.id) return current;
+          if (saved.selected_verb_deck_id === deckId) {
+            return { ...current, selected_verb_deck_id: deckId };
+          }
+          return {
+            ...current,
+            selected_deck_id: saved.selected_deck_id,
+            selected_section_id: saved.selected_section_id,
+            selected_section_ids: saved.selected_section_ids,
+          };
+        });
       },
       refresh,
       updateUser: applyUser,

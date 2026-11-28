@@ -62,6 +62,9 @@ class User(Base):
     selected_deck_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("decks.id", ondelete="SET NULL"), nullable=True
     )
+    selected_verb_deck_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("decks.id", ondelete="SET NULL"), nullable=True
+    )
     selected_section_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("sections.id", ondelete="SET NULL"), nullable=True
     )
@@ -244,7 +247,7 @@ class StudySession(Base):
             "input_mode IN ('typing', 'reveal')",
             name="study_sessions_input_mode_check",
         ),
-        CheckConstraint("target_count BETWEEN 1 AND 50", name="study_sessions_target_check"),
+        CheckConstraint("target_count BETWEEN 1 AND 500", name="study_sessions_target_check"),
         CheckConstraint(
             "selection_mode IN ('scheduled', 'random', 'adaptive', 'mistakes')",
             name="study_sessions_selection_mode_check",
