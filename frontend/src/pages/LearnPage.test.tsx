@@ -357,6 +357,64 @@ describe('Lernmodus', () => {
     await waitFor(() => expect(screen.getAllByRole('button', { name: /know|knew/i })).toHaveLength(2));
   });
 
+  it.each([
+    ['ArrowLeft', false], ['ArrowRight', true],
+  ] as const)('uses Tab to reveal and %s to record a self-assessment', async (key, known) => {
+    const original = mockApi.getMockImplementation()!;
+    mockApi.mockImplementation((path: string, options?: RequestInit) => path.endsWith('/reviews')
+      ? Promise.resolve({ reviewed: 1, correct_reviewed: Number(known), complete: true })
+      : original(path, options));
+    const user = userEvent.setup();
+    render(<I18nProvider><MemoryRouter initialEntries={['/lernen?session=session-1']}><LearnPage /></MemoryRouter></I18nProvider>);
+    expect(await screen.findByRole('button', { name: 'Reveal card' })).toHaveFocus();
+    await user.keyboard(`{${key}}`);
+    expect(mockApi.mock.calls.some(([path]) => path.endsWith('/reviews'))).toBe(false);
+    await user.tab();
+    expect(await screen.findByRole('heading', { name: 'qarilo-82' })).toBeVisible();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Knew it' })).toHaveFocus();
+    await user.keyboard(`{${key}}`);
+    await screen.findByRole('button', { name: /New session/ });
+    const reviews = mockApi.mock.calls.filter(([path]) => path.endsWith('/reviews'));
+    expect(reviews).toHaveLength(1);
+    expect(JSON.parse(reviews[0]![1].body).response).toEqual({ type: 'self_assessment', known });
+  });
+
+  it.each([-90, 90])('rates only a deliberate horizontal swipe on the revealed side (%i px)', async dx => {
+    const original = mockApi.getMockImplementation()!;
+    mockApi.mockImplementation((path: string, options?: RequestInit) => path.endsWith('/reviews')
+      ? Promise.resolve({ reviewed: 1, correct_reviewed: Number(dx > 0), complete: true })
+      : original(path, options));
+    const user = userEvent.setup();
+    render(<I18nProvider><MemoryRouter initialEntries={['/lernen?session=session-1']}><LearnPage /></MemoryRouter></I18nProvider>);
+    const card = await screen.findByRole('button', { name: 'Turn card over' });
+    card.setPointerCapture = vi.fn(); // jsdom does not implement pointer capture.
+    async function drag(x: number, y: number) {
+      await user.pointer([
+        { keys: '[MouseLeft>]', target: card, coords: { x: 150, y: 150 } },
+        { target: card, coords: { x: 150 + x, y: 150 + y } },
+        { keys: '[/MouseLeft]' },
+      ]);
+    }
+    await drag(dx, 0);
+    expect(screen.queryByRole('heading', { name: 'qarilo-82' })).toBeNull();
+    await user.click(card);
+    await screen.findByRole('heading', { name: 'qarilo-82' });
+    await user.click(card);
+    expect(screen.queryByRole('heading', { name: 'qarilo-82' })).toBeNull();
+    await user.click(card);
+    await drag(25, 1);
+    await drag(10, 95);
+    expect(screen.getByRole('heading', { name: 'qarilo-82' })).toBeVisible();
+    expect(mockApi.mock.calls.some(([path]) => path.endsWith('/reviews'))).toBe(false);
+    expect(mockApi.mock.calls.filter(([path]) => path.endsWith('/reveal'))).toHaveLength(1);
+    await drag(dx, 4);
+    await screen.findByRole('button', { name: /New session/ });
+    const reviews = mockApi.mock.calls.filter(([path]) => path.endsWith('/reviews'));
+    expect(reviews).toHaveLength(1);
+    expect(JSON.parse(reviews[0]![1].body).response).toEqual({ type: 'self_assessment', known: dx > 0 });
+  });
+
   it.each(['typing', 'reveal'])('shows every metadata field in %s mode', async (mode) => {
     const original = mockApi.getMockImplementation()!;
     mockApi.mockImplementation((path: string, options?: RequestInit) => {
