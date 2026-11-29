@@ -136,8 +136,22 @@ async def create_study_session(
     card_query = select(Card).where(Card.deck_id == deck.id, Card.active.is_(True))
     if section_ids:
         card_query = card_query.where(Card.section_id.in_(section_ids))
-    cards = list((await db.scalars(card_query.order_by(Card.sort_order))).all())
+    eligible_cards = card_query
+    if payload.skip_known:
+        correct_review = select(ReviewEvent.id).where(
+            ReviewEvent.user_id == user.id,
+            ReviewEvent.card_id == Card.id,
+            ReviewEvent.was_correct.is_(True),
+        )
+        eligible_cards = eligible_cards.where(~correct_review.exists())
+    cards = list((await db.scalars(eligible_cards.order_by(Card.sort_order))).all())
     if not cards:
+        if payload.skip_known and await db.scalar(card_query.with_only_columns(Card.id).limit(1)):
+            raise ApiError(
+                409,
+                "all_cards_known",
+                "Du hast alle Karten in dieser Auswahl schon einmal gewusst.",
+            )
         raise ApiError(409, "no_cards", "Für diese Auswahl sind keine Karten veröffentlicht.")
 
     ids = [card.id for card in cards]

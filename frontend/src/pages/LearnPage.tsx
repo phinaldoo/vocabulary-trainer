@@ -81,6 +81,7 @@ type StartConfig = {
   direction: Direction;
   input_mode: InputMode;
   selection_mode: SelectionMode;
+  skip_known: boolean;
   limit: number;
 };
 
@@ -108,6 +109,7 @@ function Setup({ decks, start, specialVerbs }: { decks: Deck[]; start(config: St
     requestedSelection === 'random' || requestedSelection === 'adaptive' || requestedSelection === 'scheduled' || requestedSelection === 'mistakes'
       ? requestedSelection : specialVerbs ? 'scheduled' : user?.selection_mode ?? 'scheduled',
   );
+  const skipKnown = params.get('skipKnown') === '1';
   const [limit, setLimit] = useState(user?.daily_goal ?? 12);
   const [savingDeck, setSavingDeck] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -129,7 +131,16 @@ function Setup({ decks, start, specialVerbs }: { decks: Deck[]; start(config: St
     setStarting(true);
     setError('');
     try {
-      await start({ deck_id: deck.id, section_id: sectionIds.length === 1 ? sectionIds[0]! : null, section_ids: sectionIds, direction, input_mode: mode, selection_mode: selectionMode, limit });
+      await start({
+        deck_id: deck.id,
+        section_id: sectionIds.length === 1 ? sectionIds[0]! : null,
+        section_ids: sectionIds,
+        direction,
+        input_mode: mode,
+        selection_mode: selectionMode,
+        skip_known: skipKnown,
+        limit,
+      });
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : t('learn.startError'));
     } finally {
@@ -149,6 +160,14 @@ function Setup({ decks, start, specialVerbs }: { decks: Deck[]; start(config: St
     next.delete('section');
     for (const id of value) next.append('section', id);
     next.set('deck', deckId);
+    setParams(next, { replace: true });
+  }
+
+  function selectSkipKnown(checked: boolean) {
+    const next = new URLSearchParams(params);
+    if (checked) next.set('skipKnown', '1');
+    else next.delete('skipKnown');
+    setError('');
     setParams(next, { replace: true });
   }
 
@@ -183,6 +202,17 @@ function Setup({ decks, start, specialVerbs }: { decks: Deck[]; start(config: St
           <label><span>{t('settings.direction')}</span><div className="select-wrap"><select value={direction} onChange={(event) => setDirection(event.target.value as Direction)}><option value="forward">{deck.front_label} → {deck.back_label}</option><option value="reverse">{deck.back_label} → {deck.front_label}</option><option value="mixed">{t('settings.mixed')}</option></select><ChevronDown /></div></label>
           <label><span>{t('learn.selectionMode')}</span><div className="select-wrap"><select aria-describedby="selection-help" value={selectionMode} onChange={(event) => { const value = event.target.value as SelectionMode; setSelectionMode(value); setParams((current) => { const next = new URLSearchParams(current); next.set('selection', value); return next; }, { replace: true }); }}>{(['scheduled', 'random', 'adaptive', 'mistakes'] as const).map((value) => <option key={value} value={value}>{t(`learn.selection.${value}`)}</option>)}</select><ChevronDown /></div></label>
           <p id="selection-help">{t(`learn.selectionHelp.${selectionMode}`)} {t('learn.randomSections')}</p>
+          <label className="checkbox-field">
+            <input
+              type="checkbox"
+              checked={skipKnown}
+              disabled={starting}
+              aria-describedby="skip-known-help"
+              onChange={(event) => selectSkipKnown(event.target.checked)}
+            />
+            <span>{t('learn.skipKnown')}</span>
+          </label>
+          <p id="skip-known-help">{t('learn.skipKnownHelp')}</p>
           <label><span>{t('learn.cardCount')}</span><div className="select-wrap"><select value={limit} onChange={(event) => setLimit(Number(event.target.value))}>{cardCountOptions(limit).map((value) => <option key={value} value={value}>{t(value === 1 ? 'common.cardsOne' : 'common.cardsMany', { count: number(value) })}</option>)}</select><ChevronDown /></div></label>
         </article>
       </section>
@@ -398,6 +428,7 @@ export function LearnPage({ specialVerbs = false }: { specialVerbs?: boolean }) 
     setSession(next);
     const search = new URLSearchParams();
     search.set('session', next.id);
+    if (config.skip_known) search.set('skipKnown', '1');
     setParams(search, { replace: true });
   }
 
@@ -408,6 +439,7 @@ export function LearnPage({ specialVerbs = false }: { specialVerbs?: boolean }) 
     if (session?.direction) search.set('direction', session.direction);
     for (const id of session?.section_ids ?? (session?.section_id ? [session.section_id] : [])) search.append('section', id);
     if (selection ?? session?.selection_mode) search.set('selection', selection ?? session!.selection_mode);
+    if (params.get('skipKnown') === '1') search.set('skipKnown', '1');
     setParams(search, { replace: true });
   }
 
