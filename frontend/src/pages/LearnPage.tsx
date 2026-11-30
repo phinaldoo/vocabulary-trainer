@@ -74,6 +74,14 @@ function SectionPicker({
   );
 }
 
+type CardFilter = 'all' | 'unknown' | 'new';
+
+function getCardFilter(params: URLSearchParams): CardFilter {
+  const filter = params.get('cardFilter');
+  if (filter === 'unknown' || filter === 'new') return filter;
+  return params.get('skipKnown') === '1' ? 'unknown' : 'all';
+}
+
 type StartConfig = {
   deck_id: string;
   section_id: string | null;
@@ -81,7 +89,7 @@ type StartConfig = {
   direction: Direction;
   input_mode: InputMode;
   selection_mode: SelectionMode;
-  skip_known: boolean;
+  cardFilter: CardFilter;
   limit: number;
 };
 
@@ -105,11 +113,11 @@ function Setup({ decks, start, specialVerbs }: { decks: Deck[]; start(config: St
   );
   const [mode, setMode] = useState<InputMode>(user?.input_mode ?? 'typing');
   const requestedSelection = params.get('selection');
-  const [selectionMode, setSelectionMode] = useState<SelectionMode>(
+  const preferredSelection =
     requestedSelection === 'random' || requestedSelection === 'adaptive' || requestedSelection === 'scheduled' || requestedSelection === 'mistakes'
-      ? requestedSelection : specialVerbs ? 'scheduled' : user?.selection_mode ?? 'scheduled',
-  );
-  const skipKnown = params.get('skipKnown') === '1';
+      ? requestedSelection : specialVerbs ? 'scheduled' : user?.selection_mode ?? 'scheduled';
+  const cardFilter = getCardFilter(params);
+  const selectionMode = cardFilter === 'new' && preferredSelection === 'mistakes' ? 'scheduled' : preferredSelection;
   const [limit, setLimit] = useState(user?.daily_goal ?? 12);
   const [savingDeck, setSavingDeck] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -138,7 +146,7 @@ function Setup({ decks, start, specialVerbs }: { decks: Deck[]; start(config: St
         direction,
         input_mode: mode,
         selection_mode: selectionMode,
-        skip_known: skipKnown,
+        cardFilter,
         limit,
       });
     } catch (caught) {
@@ -163,10 +171,18 @@ function Setup({ decks, start, specialVerbs }: { decks: Deck[]; start(config: St
     setParams(next, { replace: true });
   }
 
-  function selectSkipKnown(checked: boolean) {
+  function selectCardFilter(filter: CardFilter) {
     const next = new URLSearchParams(params);
-    if (checked) next.set('skipKnown', '1');
-    else next.delete('skipKnown');
+    next.delete('skipKnown');
+    if (filter === 'all') next.delete('cardFilter');
+    else next.set('cardFilter', filter);
+    setError('');
+    setParams(next, { replace: true });
+  }
+
+  function selectMode(value: string) {
+    const next = new URLSearchParams(params);
+    next.set('selection', value);
     setError('');
     setParams(next, { replace: true });
   }
@@ -200,19 +216,37 @@ function Setup({ decks, start, specialVerbs }: { decks: Deck[]; start(config: St
         <article className="setup-section panel compact-settings">
           <div className="setup-heading"><span><SlidersHorizontal aria-hidden="true" /></span><h2>{t('learn.directionSize')}</h2></div>
           <label><span>{t('settings.direction')}</span><div className="select-wrap"><select value={direction} onChange={(event) => setDirection(event.target.value as Direction)}><option value="forward">{deck.front_label} → {deck.back_label}</option><option value="reverse">{deck.back_label} → {deck.front_label}</option><option value="mixed">{t('settings.mixed')}</option></select><ChevronDown /></div></label>
-          <label><span>{t('learn.selectionMode')}</span><div className="select-wrap"><select aria-describedby="selection-help" value={selectionMode} onChange={(event) => { const value = event.target.value as SelectionMode; setSelectionMode(value); setParams((current) => { const next = new URLSearchParams(current); next.set('selection', value); return next; }, { replace: true }); }}>{(['scheduled', 'random', 'adaptive', 'mistakes'] as const).map((value) => <option key={value} value={value}>{t(`learn.selection.${value}`)}</option>)}</select><ChevronDown /></div></label>
-          <p id="selection-help">{t(`learn.selectionHelp.${selectionMode}`)} {t('learn.randomSections')}</p>
-          <label className="checkbox-field">
-            <input
-              type="checkbox"
-              checked={skipKnown}
-              disabled={starting}
-              aria-describedby="skip-known-help"
-              onChange={(event) => selectSkipKnown(event.target.checked)}
-            />
-            <span>{t('learn.skipKnown')}</span>
+          <label>
+            <span>{t('learn.selectionMode')}</span>
+            <div className="select-wrap">
+              <select aria-describedby="selection-help" value={selectionMode} onChange={(event) => selectMode(event.target.value)}>
+                {(['scheduled', 'random', 'adaptive', 'mistakes'] as const).map((value) => (
+                  <option key={value} value={value} disabled={value === 'mistakes' && cardFilter === 'new'}>
+                    {t(`learn.selection.${value}`)}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown />
+            </div>
           </label>
-          <p id="skip-known-help">{t('learn.skipKnownHelp')}</p>
+          <p id="selection-help">{t(selectionMode === 'scheduled' && cardFilter === 'new' ? 'learn.selectionHelp.scheduledNew' : `learn.selectionHelp.${selectionMode}`)} {t('learn.randomSections')}</p>
+          <label>
+            <span>{t('learn.cardFilter')}</span>
+            <div className="select-wrap">
+              <select
+                value={cardFilter}
+                disabled={starting}
+                aria-describedby={cardFilter === 'all' ? undefined : 'card-filter-help'}
+                onChange={(event) => selectCardFilter(event.target.value as CardFilter)}
+              >
+                <option value="all">{t('learn.cardFilter.all')}</option>
+                <option value="unknown">{t('learn.cardFilter.unknown')}</option>
+                <option value="new">{t('learn.cardFilter.new')}</option>
+              </select>
+              <ChevronDown />
+            </div>
+          </label>
+          {cardFilter !== 'all' && <p id="card-filter-help">{t(`learn.cardFilterHelp.${cardFilter}`)}</p>}
           <label><span>{t('learn.cardCount')}</span><div className="select-wrap"><select value={limit} onChange={(event) => setLimit(Number(event.target.value))}>{cardCountOptions(limit).map((value) => <option key={value} value={value}>{t(value === 1 ? 'common.cardsOne' : 'common.cardsMany', { count: number(value) })}</option>)}</select><ChevronDown /></div></label>
         </article>
       </section>
@@ -410,8 +444,11 @@ export function LearnPage({ specialVerbs = false }: { specialVerbs?: boolean }) 
     return () => { active = false; };
   }, [sessionId]);
 
-  async function start(config: StartConfig) {
-    const next = await api<StudySession>('/study-sessions', { method: 'POST', body: JSON.stringify(config) });
+  async function start({ cardFilter, ...config }: StartConfig) {
+    const next = await api<StudySession>('/study-sessions', {
+      method: 'POST',
+      body: JSON.stringify({ ...config, skip_known: cardFilter === 'unknown', new_only: cardFilter === 'new' }),
+    });
     if (user && specialVerbs) {
       updateUser({ ...user, selected_verb_deck_id: config.deck_id });
     } else if (user && next.kind !== 'special_verbs' && !specialVerbs) {
@@ -428,7 +465,7 @@ export function LearnPage({ specialVerbs = false }: { specialVerbs?: boolean }) 
     setSession(next);
     const search = new URLSearchParams();
     search.set('session', next.id);
-    if (config.skip_known) search.set('skipKnown', '1');
+    if (cardFilter !== 'all') search.set('cardFilter', cardFilter);
     setParams(search, { replace: true });
   }
 
@@ -439,7 +476,10 @@ export function LearnPage({ specialVerbs = false }: { specialVerbs?: boolean }) 
     if (session?.direction) search.set('direction', session.direction);
     for (const id of session?.section_ids ?? (session?.section_id ? [session.section_id] : [])) search.append('section', id);
     if (selection ?? session?.selection_mode) search.set('selection', selection ?? session!.selection_mode);
-    if (params.get('skipKnown') === '1') search.set('skipKnown', '1');
+    const cardFilter = getCardFilter(params);
+    if (cardFilter !== 'all') {
+      search.set('cardFilter', cardFilter === 'new' && selection === 'mistakes' ? 'unknown' : cardFilter);
+    }
     setParams(search, { replace: true });
   }
 

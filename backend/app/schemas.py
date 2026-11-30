@@ -330,6 +330,7 @@ class StudySessionCreate(BaseModel):
     input_mode: InputMode
     selection_mode: SelectionMode = "scheduled"
     skip_known: bool = False
+    new_only: bool = False
     limit: int = Field(ge=1, le=500)
 
     @model_validator(mode="after")

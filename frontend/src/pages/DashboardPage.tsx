@@ -60,7 +60,7 @@ export function DashboardPage() {
           </div>
         </article>
         <article className="streak-card panel">
-          <div className="panel-icon amber"><Flame /></div><small>{t('dashboard.streak')}</small>
+          <div className="panel-icon streak"><Flame /></div><small>{t('dashboard.streak')}</small>
           <div><strong>{number(data.streak)}</strong><h2>{t(data.streak === 1 ? 'common.dayOne' : 'common.dayMany', { count: number(data.streak) })}</h2><p>{t('dashboard.streakHint')}</p></div>
         </article>
       </section>
@@ -81,7 +81,7 @@ export function DashboardPage() {
           </div>
         </article>
         <article className="panel progress-card">
-          <header><div className="panel-icon violet"><BookOpen /></div><span>{data.progress_percent}%</span></header>
+          <header><div className="panel-icon"><BookOpen /></div><span>{data.progress_percent}%</span></header>
           <h2>{deck.title}</h2><p>{t('dashboard.deckProgress', { learned: number(data.learned_count), total: number(data.total_count) })}</p>
           <div className="progress-track"><span style={{ width: `${data.progress_percent}%` }} /></div>
           <Link to="/vokabeln">{t('dashboard.viewCards')} <ArrowRight /></Link>

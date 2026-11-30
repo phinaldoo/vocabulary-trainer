@@ -39,7 +39,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     const theme = preference === 'system' ? (systemDark ? 'dark' : 'light') : preference;
     document.documentElement.dataset.theme = theme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#131a16' : '#f8f9f6');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#141414' : '#f8f8f8');
   }, [preference, systemDark]);
 
   const setPreference = useCallback((next: ThemePreference) => {
