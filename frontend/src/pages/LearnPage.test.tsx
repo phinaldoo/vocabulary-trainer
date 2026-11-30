@@ -177,15 +177,19 @@ describe('Lernmodus', () => {
     expect(Array.from(displayedSolution!.querySelectorAll('b'), (element) => element.textContent)).toEqual(bold);
   });
 
-  it('opens mistake practice with the completed session chapter selection', async () => {
+  it.each([
+    ['', 'all'],
+    ['&cardFilter=new', 'unknown'],
+  ])('opens mistake practice for the completed session with filter %s', async (query, filter) => {
     const original = mockApi.getMockImplementation()!;
     mockApi.mockImplementation((path: string, options?: RequestInit) => path === '/study-sessions/session-1'
       ? Promise.resolve({ ...session, reviewed: 1, correct_reviewed: 0, complete: true, cards: [] })
       : original(path, options));
     const user = userEvent.setup();
-    render(<I18nProvider><MemoryRouter initialEntries={['/lernen?session=session-1']}><LearnPage /></MemoryRouter></I18nProvider>);
+    render(<I18nProvider><MemoryRouter initialEntries={[`/lernen?session=session-1${query}`]}><LearnPage /></MemoryRouter></I18nProvider>);
     await user.click(await screen.findByRole('button', { name: 'Repeat mistakes' }));
     expect(await screen.findByRole('combobox', { name: 'Card selection' })).toHaveValue('mistakes');
+    expect(screen.getByRole('combobox', { name: 'Filter by learning progress' })).toHaveValue(filter);
     expect(screen.getByRole('button', { name: /Generated samples/ })).toHaveAttribute('aria-pressed', 'true');
   });
 
@@ -214,27 +218,31 @@ describe('Lernmodus', () => {
     expect(await screen.findByRole('combobox', { name: 'Card selection' })).toHaveValue('scheduled');
   });
 
-  it('sends the optional known-card filter and keeps it selected when returning to setup', async () => {
+  it.each([
+    ['unknown', { skip_known: true, new_only: false, selection_mode: 'mistakes' }],
+    ['new', { skip_known: false, new_only: true, selection_mode: 'scheduled' }],
+  ])('sends and preserves the %s card filter', async (value, expected) => {
     const user = userEvent.setup();
     const startRequests = () => mockApi.mock.calls
       .filter(([path]) => path === '/study-sessions')
       .map(([, options]) => JSON.parse(String(options.body)));
-    const filterName = 'Skip cards you’ve known before';
-    render(<I18nProvider><MemoryRouter initialEntries={['/lernen?deck=deck-1&section=section-49']}><LearnPage /></MemoryRouter></I18nProvider>);
-    const filter = await screen.findByRole('checkbox', { name: filterName });
-    expect(filter).not.toBeChecked();
-    await user.click(filter);
+    const filterName = 'Filter by learning progress';
+    render(<I18nProvider><MemoryRouter initialEntries={['/lernen?deck=deck-1&section=section-49&selection=mistakes']}><LearnPage /></MemoryRouter></I18nProvider>);
+    const filter = await screen.findByRole('combobox', { name: filterName });
+    expect(filter).toHaveValue('all');
+    await user.selectOptions(filter, value);
+    expect(screen.getByRole('combobox', { name: 'Card selection' })).toHaveValue(expected.selection_mode);
     await user.click(screen.getByRole('button', { name: 'Start learning' }));
     expect(startRequests()).toEqual([expect.objectContaining({
-      section_ids: ['section-49'], skip_known: true,
+      section_ids: ['section-49'], ...expected,
     })]);
 
     await user.click(await screen.findByRole('button', { name: 'Leave study session' }));
-    const restored = await screen.findByRole('checkbox', { name: filterName });
-    expect(restored).toBeChecked();
-    await user.click(restored);
+    const restored = await screen.findByRole('combobox', { name: filterName });
+    expect(restored).toHaveValue(value);
+    await user.selectOptions(restored, 'all');
     await user.click(screen.getByRole('button', { name: 'Start learning' }));
-    expect(startRequests().at(-1)).toMatchObject({ skip_known: false });
+    expect(startRequests().at(-1)).toMatchObject({ skip_known: false, new_only: false });
   });
 
   it.each(['random', 'adaptive'] as const)('starts %s practice across all sections', async (selectionMode) => {

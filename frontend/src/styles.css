@@ -332,9 +332,6 @@ button:disabled { cursor: not-allowed; opacity: .4; }
 .compact-settings { display: flex; flex-direction: column; }
 .compact-settings > label, .settings-form > label { display: block; margin-top: 13px; }
 .compact-settings label > span, .settings-form label > span, .settings-form legend { display: block; margin-bottom: 7px; color: var(--ink); font-size: 12px; font-weight: 550; }
-.compact-settings > .checkbox-field { gap: 8px; min-height: 28px; cursor: pointer; }
-.compact-settings > .checkbox-field > span { margin: 0; }
-.compact-settings > .checkbox-field > input { margin: 0; flex: none; }
 .select-wrap { position: relative; }
 .select-wrap select, .chapter-select select { width: 100%; height: 44px; appearance: none; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); padding: 0 40px 0 13px; color: var(--ink); }
 .select-wrap svg { position: absolute; right: 13px; top: 50%; width: 15px; transform: translateY(-50%); pointer-events: none; color: var(--muted); }

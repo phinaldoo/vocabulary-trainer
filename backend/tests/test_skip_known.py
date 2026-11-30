@@ -9,7 +9,7 @@ from app.main import create_app
 
 
 @pytest.mark.asyncio
-async def test_study_can_skip_cards_ever_known_by_this_learner():
+async def test_study_filters_by_the_current_learners_review_history():
     app = create_app(_settings())
     async with (
         app.router.lifespan_context(app),
@@ -77,6 +77,14 @@ async def test_study_can_skip_cards_ever_known_by_this_learner():
             expected = {missed_only} if mode == "mistakes" else {missed_only, new}
             assert {item["card_id"] for item in filtered["cards"]} == expected
 
+        for mode, direction in (
+            ("scheduled", "forward"),
+            ("random", "reverse"),
+            ("adaptive", "mixed"),
+        ):
+            filtered = await start(selection_mode=mode, direction=direction, new_only=True)
+            assert [item["card_id"] for item in filtered["cards"]] == [new]
+
         unfiltered = await start()
         assert {item["card_id"] for item in unfiltered["cards"]} == {
             known_then_missed, known_in_reverse, missed_only, new,
@@ -87,3 +95,12 @@ async def test_study_can_skip_cards_ever_known_by_this_learner():
         other_session = await other.post(path, headers=_mutation_headers(other), json=known_section)
         assert other_session.status_code == 200, other_session.text
         assert [item["card_id"] for item in other_session.json()["cards"]] == [known_in_reverse]
+
+        missed_section = {**config, "section_id": str(sections[2].id), "new_only": True}
+        empty = await client.post(path, headers=headers, json=missed_section)
+        assert empty.status_code == 409 and empty.json()["error"]["code"] == "no_new_cards"
+        other_session = await other.post(
+            path, headers=_mutation_headers(other), json=missed_section,
+        )
+        assert other_session.status_code == 200, other_session.text
+        assert [item["card_id"] for item in other_session.json()["cards"]] == [missed_only]

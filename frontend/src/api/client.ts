@@ -25,6 +25,7 @@ const errorMessages: Record<string, MessageKey> = {
   deck_version_older: 'api.deckVersionOlder',
   no_cards: 'api.noCards',
   all_cards_known: 'api.allCardsKnown',
+  no_new_cards: 'api.noNewCards',
   study_session_not_found: 'api.studySessionNotFound',
   study_item_not_found: 'api.studyItemNotFound',
   wrong_study_mode: 'api.wrongStudyMode',
