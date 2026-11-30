@@ -8,6 +8,7 @@ import { I18nProvider } from '../i18n';
 import { ThemeProvider, themeStorageKey } from './ThemeContext';
 
 const bootstrap = readFileSync('public/theme.js', 'utf8');
+const themeColors = { light: '#f8f8f8', dark: '#141414' };
 
 describe('appearance preference', () => {
   let media: MediaQueryList;
@@ -23,7 +24,7 @@ describe('appearance preference', () => {
       removeEventListener: vi.fn((type, listener) => changes.removeEventListener(type, listener)),
     } as unknown as MediaQueryList;
     vi.stubGlobal('matchMedia', vi.fn(() => media));
-    document.head.innerHTML = '<meta name="theme-color" content="#f8f9f6">';
+    document.head.innerHTML = `<meta name="theme-color" content="${themeColors.light}">`;
     delete document.documentElement.dataset.theme;
   });
 
@@ -50,9 +51,10 @@ describe('appearance preference', () => {
     expect(document.documentElement).toHaveAttribute('data-theme', 'light');
     systemChanges(true);
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
-    expect(document.querySelector('meta[name="theme-color"]')).toHaveAttribute('content', '#131a16');
+    expect(document.querySelector('meta[name="theme-color"]')).toHaveAttribute('content', themeColors.dark);
     systemChanges(false);
     expect(document.documentElement).toHaveAttribute('data-theme', 'light');
+    expect(document.querySelector('meta[name="theme-color"]')).toHaveAttribute('content', themeColors.light);
     view.unmount();
     expect(media.removeEventListener).toHaveBeenCalledTimes(2); // StrictMode + unmount
   });
@@ -106,8 +108,11 @@ describe('appearance preference', () => {
     Object.defineProperty(media, 'matches', { value: dark, configurable: true });
     new Function('window', 'document', bootstrap)(window, document);
     expect(document.documentElement).toHaveAttribute('data-theme', expected);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    expect(meta).toHaveAttribute('content', themeColors[expected]);
     mount();
     expect(document.documentElement).toHaveAttribute('data-theme', expected);
+    expect(meta).toHaveAttribute('content', themeColors[expected]);
   });
 
   it('boots with system appearance when storage is unavailable', () => {
