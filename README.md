@@ -31,6 +31,10 @@ profiles remain deck-specific and independent from the interface language.
 
 Docker Desktop with Docker Compose is the only runtime prerequisite.
 
+**Upgrading an existing PostgreSQL 17 installation?** Follow the
+[database upgrade guide](docs/postgres-upgrade.md) before starting this version.
+Fresh installations use PostgreSQL 18 directly.
+
 ```bash
 docker compose up --build -d
 ```
@@ -186,7 +190,9 @@ progress:
 make clean-db CONFIRM=delete-all-local-data
 ```
 
-`docker compose down` alone keeps the named `vocabulary_trainer_postgres` volume.
+`docker compose down` alone keeps the database volume. Its name defaults to
+`vocabulary_trainer_postgres`. After a major upgrade, keep the restored
+`POSTGRES_VOLUME` setting in `.env` with the deployment configuration.
 
 ## Production checklist
 

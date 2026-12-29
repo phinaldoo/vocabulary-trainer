@@ -67,6 +67,8 @@ jobs:
           persist-credentials: false
       - name: Validate Compose configuration
         run: docker compose config --quiet
+      - name: Verify the PostgreSQL 17 to 18 upgrade
+        run: sh scripts/test-postgres-upgrade.sh
       - name: Build and start the production stack
         run: docker compose up --build --wait --wait-timeout 180 -d
       - name: Check frontend and proxied API
