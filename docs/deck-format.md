@@ -1,6 +1,6 @@
-# Deck manifest format
+# Deck imports
 
-Administrators can import a complete shared deck from **Admin → Deck import**.
+Administrators can import a complete shared deck from **Admin → Import deck**.
 The JSON document is validated before any catalogue data changes, and the
 import runs in one database transaction.
 
@@ -77,7 +77,7 @@ Each side declares one matcher:
 Language values are BCP 47-style tags such as `en`, `de`, `la`, or `pt-BR`.
 Metadata is an arbitrary JSON object shown as supplemental card information.
 
-The complete working example is in `examples/synthetic-demo.json`.
+See the [complete JSON example](../examples/synthetic-demo.json).
 
 ## Vocabulary details
 
@@ -99,3 +99,33 @@ all populated fields on catalogue cards, in details, and during both study modes
 Missing fields are omitted. Existing `genus`, `partOfSpeech`, `wortart`, `info`,
 `note`, `zusatzinformation`, and `zusatzinformation2` keys remain readable; editing
 saves the four canonical keys. Other metadata is preserved in the advanced JSON field.
+
+## Bundled decks
+
+To publish decks on first start, place JSON manifests in `data/decks/` before
+building. The startup job skips existing deck IDs so restarts preserve admin edits.
+
+## Latin verb CSV
+
+In **Special verbs**, administrators can upload a CSV, review the preview, and
+select **Import and publish**. These collections appear separately from ordinary
+decks. Each learner has independent progress in both directions.
+
+Use five columns in order — infinitive, first-person present, first-person
+perfect, supine or fourth form, and German meaning. Use `-` for a missing
+perfect or fourth form.
+
+```csv
+amare;amo;amavi;amatum;lieben
+```
+
+- Upload up to 2,000 verbs in a file of at most 1 MB. Use UTF-8 (with or without
+  a BOM) or Windows-1252 and separate fields with semicolons, tabs, or commas.
+  Quote fields containing the separator.
+- A header row, blank lines, and single-cell group headings such as `u-Perfekt`
+  are optional. Repeated headings merge.
+- The importer skips identical rows. Invalid rows and conflicting entries for
+  the same infinitive block the import. Use the reported line numbers to fix them.
+- Uploading the same normalized content again preserves edits, publication
+  status, and progress. Changed content creates a separate collection. To update
+  the existing collection, edit it in **Admin**.
