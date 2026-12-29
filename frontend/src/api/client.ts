@@ -4,6 +4,7 @@ import type { MessageKey } from '../i18n/messages';
 type ErrorEnvelope = { error?: { code?: string; message?: string } };
 
 const errorMessages: Record<string, MessageKey> = {
+  invalid_verb_csv: 'verbs.fixErrors',
   admin_required: 'api.adminRequired',
   origin_not_allowed: 'api.requestRejected',
   cross_site_request: 'api.requestRejected',
@@ -23,6 +24,8 @@ const errorMessages: Record<string, MessageKey> = {
   deck_version_conflict: 'api.deckVersionConflict',
   deck_version_older: 'api.deckVersionOlder',
   no_cards: 'api.noCards',
+  all_cards_known: 'api.allCardsKnown',
+  no_new_cards: 'api.noNewCards',
   study_session_not_found: 'api.studySessionNotFound',
   study_item_not_found: 'api.studyItemNotFound',
   wrong_study_mode: 'api.wrongStudyMode',

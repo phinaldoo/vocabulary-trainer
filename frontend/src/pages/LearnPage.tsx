@@ -1,3 +1,5 @@
+import { DeckSelect } from '../components/DeckSelect';
+import { ReviewCard } from '../components/ReviewCard';
 import { CardMetadata } from '../components/CardMetadata';
 import {
   ArrowLeft,
@@ -10,16 +12,18 @@ import {
   RotateCcw,
   Search,
   Sparkles,
+  SlidersHorizontal,
   X,
 } from 'lucide-react';
 import { FormEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { api, ApiError, createIdempotencyKey } from '../api/client';
 import { useResource } from '../api/useResource';
 import { useAuth } from '../auth/AuthContext';
 import { PageError, PageLoading } from '../components/PageState';
 import { HighlightedSolution } from '../components/HighlightedSolution';
 import type { Deck, Direction, InputMode, ReviewResult, Section, SelectionMode, StudySession } from '../types';
+import { cardCountOptions, isSpecialVerbDeck, learnPath, resolveDeck } from '../lib/learningMode';
 import { useI18n } from '../i18n';
 import type { MessageKey } from '../i18n/messages';
 
@@ -70,6 +74,14 @@ function SectionPicker({
   );
 }
 
+type CardFilter = 'all' | 'unknown' | 'new';
+
+function getCardFilter(params: URLSearchParams): CardFilter {
+  const filter = params.get('cardFilter');
+  if (filter === 'unknown' || filter === 'new') return filter;
+  return params.get('skipKnown') === '1' ? 'unknown' : 'all';
+}
+
 type StartConfig = {
   deck_id: string;
   section_id: string | null;
@@ -77,50 +89,66 @@ type StartConfig = {
   direction: Direction;
   input_mode: InputMode;
   selection_mode: SelectionMode;
+  cardFilter: CardFilter;
   limit: number;
 };
 
-function Setup({ decks, start }: { decks: Deck[]; start(config: StartConfig): Promise<void> }) {
+function Setup({ decks, start, specialVerbs }: { decks: Deck[]; start(config: StartConfig): Promise<void>; specialVerbs: boolean }) {
   const { user } = useAuth();
   const { number, t } = useI18n();
   const [params, setParams] = useSearchParams();
   const requestedDeck = params.get('deck');
-  const initialDeckId = decks.some((deck) => deck.id === requestedDeck)
-    ? requestedDeck!
-    : decks.some((deck) => deck.id === user?.selected_deck_id)
-      ? user!.selected_deck_id!
-      : decks[0]?.id ?? '';
-  const [deckId, setDeckId] = useState(initialDeckId);
-  const [sectionIds, setSectionIds] = useState<string[]>(() => {
+  const remembered = specialVerbs ? user?.selected_verb_deck_id : user?.selected_deck_id;
+  const deck = resolveDeck(decks, requestedDeck, remembered);
+  const deckId = deck?.id ?? '';
+  const sectionIds = (() => {
     if (params.has('section')) return [...new Set(params.getAll('section').filter(Boolean))];
-    if (requestedDeck) return [];
+    if (requestedDeck || specialVerbs || deckId !== user?.selected_deck_id) return [];
     return user?.selected_section_ids ?? (user?.selected_section_id ? [user.selected_section_id] : []);
-  });
-  const [direction, setDirection] = useState<Direction>(user?.direction ?? 'forward');
+  })();
+  const requestedDirection = params.get('direction');
+  const [direction, setDirection] = useState<Direction>(
+    requestedDirection === 'forward' || requestedDirection === 'reverse' || requestedDirection === 'mixed'
+      ? requestedDirection : specialVerbs ? 'forward' : user?.direction ?? 'forward',
+  );
   const [mode, setMode] = useState<InputMode>(user?.input_mode ?? 'typing');
   const requestedSelection = params.get('selection');
-  const [selectionMode, setSelectionMode] = useState<SelectionMode>(
+  const preferredSelection =
     requestedSelection === 'random' || requestedSelection === 'adaptive' || requestedSelection === 'scheduled' || requestedSelection === 'mistakes'
-      ? requestedSelection : user?.selection_mode ?? 'scheduled',
-  );
+      ? requestedSelection : specialVerbs ? 'scheduled' : user?.selection_mode ?? 'scheduled';
+  const cardFilter = getCardFilter(params);
+  const selectionMode = cardFilter === 'new' && preferredSelection === 'mistakes' ? 'scheduled' : preferredSelection;
   const [limit, setLimit] = useState(user?.daily_goal ?? 12);
+  const [savingDeck, setSavingDeck] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState('');
-  const sections = useResource(() => api<Section[]>(`/sections?deck_id=${deckId}`), deckId);
-  const deck = decks.find((entry) => entry.id === deckId) ?? decks[0];
+  const sections = useResource(async () => ({
+    deckId,
+    items: await api<Section[]>(`/sections?deck_id=${deckId}`),
+  }), deckId);
+  const availableSections = sections.data?.deckId === deckId ? sections.data.items : null;
 
   useEffect(() => {
-    if (sections.loading || sections.error || !sections.data) return;
-    const valid = sectionIds.filter((id) => sections.data!.some((section) => section.id === id && section.deck_id === deckId));
+    if (sections.loading || sections.error || !availableSections) return;
+    const valid = sectionIds.filter((id) => availableSections.some((section) => section.id === id));
     if (valid.length !== sectionIds.length) selectSection(valid);
-  }, [sectionIds, sections.data, sections.loading, sections.error, deckId]);
+  }, [sectionIds, availableSections, sections.loading, sections.error, deckId]);
 
   async function begin() {
     if (!deck) return;
     setStarting(true);
     setError('');
     try {
-      await start({ deck_id: deck.id, section_id: sectionIds.length === 1 ? sectionIds[0]! : null, section_ids: sectionIds, direction, input_mode: mode, selection_mode: selectionMode, limit });
+      await start({
+        deck_id: deck.id,
+        section_id: sectionIds.length === 1 ? sectionIds[0]! : null,
+        section_ids: sectionIds,
+        direction,
+        input_mode: mode,
+        selection_mode: selectionMode,
+        cardFilter,
+        limit,
+      });
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : t('learn.startError'));
     } finally {
@@ -129,8 +157,6 @@ function Setup({ decks, start }: { decks: Deck[]; start(config: StartConfig): Pr
   }
 
   function selectDeck(value: string) {
-    setDeckId(value);
-    setSectionIds([]);
     const next = new URLSearchParams(params);
     next.set('deck', value);
     next.delete('section');
@@ -138,7 +164,6 @@ function Setup({ decks, start }: { decks: Deck[]; start(config: StartConfig): Pr
   }
 
   function selectSection(value: string[]) {
-    setSectionIds(value);
     const next = new URLSearchParams(params);
     next.delete('section');
     for (const id of value) next.append('section', id);
@@ -146,22 +171,39 @@ function Setup({ decks, start }: { decks: Deck[]; start(config: StartConfig): Pr
     setParams(next, { replace: true });
   }
 
+  function selectCardFilter(filter: CardFilter) {
+    const next = new URLSearchParams(params);
+    next.delete('skipKnown');
+    if (filter === 'all') next.delete('cardFilter');
+    else next.set('cardFilter', filter);
+    setError('');
+    setParams(next, { replace: true });
+  }
+
+  function selectMode(value: string) {
+    const next = new URLSearchParams(params);
+    next.set('selection', value);
+    setError('');
+    setParams(next, { replace: true });
+  }
+
   if (!deck) return null;
-  const sectionTitle = sections.data?.filter((section) => sectionIds.includes(section.id)).map((section) => section.title).join(', ');
+  const sectionTitle = availableSections?.filter((section) => sectionIds.includes(section.id)).map((section) => section.title).join(', ');
 
   return (
     <main className="page-wrap learn-setup">
-      <header className="page-header"><p className="section-kicker">{t('learn.newSession')}</p><h1>{t('learn.whatToday')}</h1><p>{t('learn.setupIntro')}</p></header>
+      <header className="page-header"><p className="section-kicker">{t(specialVerbs ? 'verbs.title' : 'learn.newSession')}</p><h1>{t('learn.whatToday')}</h1><p>{t('learn.setupIntro')}</p></header>
 
       <section className="setup-section panel">
-        <div className="setup-heading"><span>1</span><div><h2>{t('learn.chooseDeckSection')}</h2><p>{t('learn.managedContent')}</p></div></div>
-        <label className="deck-select"><span>{t('common.deck')}</span><div className="select-wrap"><select value={deck.id} onChange={(event) => selectDeck(event.target.value)}>{decks.map((entry) => <option value={entry.id} key={entry.id}>{entry.title} · {entry.front_label} → {entry.back_label}</option>)}</select><ChevronDown /></div></label>
-        {sections.loading ? <PageLoading label={t('common.sectionsLoading')} /> : sections.error ? <PageError message={sections.error} retry={() => void sections.reload()} /> : sections.data ? <SectionPicker sections={sections.data} selected={sectionIds} onSelect={selectSection} /> : <PageError message={sections.error} retry={() => void sections.reload()} />}
+        <div className="setup-heading"><span><Layers3 aria-hidden="true" /></span><h2>{t('learn.chooseDeckSection')}</h2></div>
+        <label className="deck-select"><span>{t('common.deck')}</span><DeckSelect decks={decks} value={deck.id} onChange={selectDeck} onSavingChange={setSavingDeck} disabled={starting} showLanguages /></label>
+        {sections.loading ? <PageLoading label={t('common.sectionsLoading')} /> : sections.error ? <PageError message={sections.error} retry={() => void sections.reload()} /> : availableSections ? <SectionPicker sections={availableSections} selected={sectionIds} onSelect={selectSection} /> : <PageError message={sections.error} retry={() => void sections.reload()} />}
       </section>
 
+      {deck.front_matcher === 'latin-principal-parts-v1' && <p className="panel verb-study-hint">{t('verbs.practiceHelp')}</p>}
       <section className="setup-two-column">
         <article className="setup-section panel">
-          <div className="setup-heading"><span>2</span><div><h2>{t('learn.studyMode')}</h2><p>{t('learn.chooseEachTime')}</p></div></div>
+          <div className="setup-heading"><span><Keyboard aria-hidden="true" /></span><h2>{t('learn.studyMode')}</h2></div>
           <div className="choice-cards">
             <button type="button" aria-pressed={mode === 'typing'} className={mode === 'typing' ? 'selected' : ''} onClick={() => setMode('typing')}>
               <span className="choice-icon"><Keyboard /></span><strong>{t('settings.typeAnswer')}</strong><small>{t('learn.typeAnswerText')}</small>{mode === 'typing' && <CheckCircle2 className="choice-check" />}
@@ -172,31 +214,61 @@ function Setup({ decks, start }: { decks: Deck[]; start(config: StartConfig): Pr
           </div>
         </article>
         <article className="setup-section panel compact-settings">
-          <div className="setup-heading"><span>3</span><div><h2>{t('learn.directionSize')}</h2><p>{t('learn.matchGoal')}</p></div></div>
+          <div className="setup-heading"><span><SlidersHorizontal aria-hidden="true" /></span><h2>{t('learn.directionSize')}</h2></div>
           <label><span>{t('settings.direction')}</span><div className="select-wrap"><select value={direction} onChange={(event) => setDirection(event.target.value as Direction)}><option value="forward">{deck.front_label} → {deck.back_label}</option><option value="reverse">{deck.back_label} → {deck.front_label}</option><option value="mixed">{t('settings.mixed')}</option></select><ChevronDown /></div></label>
-          <label><span>{t('learn.selectionMode')}</span><div className="select-wrap"><select aria-describedby="selection-help" value={selectionMode} onChange={(event) => { const value = event.target.value as SelectionMode; setSelectionMode(value); setParams((current) => { const next = new URLSearchParams(current); next.set('selection', value); return next; }, { replace: true }); }}>{(['scheduled', 'random', 'adaptive', 'mistakes'] as const).map((value) => <option key={value} value={value}>{t(`learn.selection.${value}`)}</option>)}</select><ChevronDown /></div></label>
-          <p id="selection-help">{t(`learn.selectionHelp.${selectionMode}`)} {t('learn.randomSections')}</p>
-          <label><span>{t('learn.cardCount')}</span><div className="select-wrap"><select value={limit} onChange={(event) => setLimit(Number(event.target.value))}>{[5, 10, 12, 20, 30, 50].map((value) => <option key={value} value={value}>{t(value === 1 ? 'common.cardsOne' : 'common.cardsMany', { count: number(value) })}</option>)}</select><ChevronDown /></div></label>
+          <label>
+            <span>{t('learn.selectionMode')}</span>
+            <div className="select-wrap">
+              <select aria-describedby="selection-help" value={selectionMode} onChange={(event) => selectMode(event.target.value)}>
+                {(['scheduled', 'random', 'adaptive', 'mistakes'] as const).map((value) => (
+                  <option key={value} value={value} disabled={value === 'mistakes' && cardFilter === 'new'}>
+                    {t(`learn.selection.${value}`)}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown />
+            </div>
+          </label>
+          <p id="selection-help">{t(selectionMode === 'scheduled' && cardFilter === 'new' ? 'learn.selectionHelp.scheduledNew' : `learn.selectionHelp.${selectionMode}`)} {t('learn.randomSections')}</p>
+          <label>
+            <span>{t('learn.cardFilter')}</span>
+            <div className="select-wrap">
+              <select
+                value={cardFilter}
+                disabled={starting}
+                aria-describedby={cardFilter === 'all' ? undefined : 'card-filter-help'}
+                onChange={(event) => selectCardFilter(event.target.value as CardFilter)}
+              >
+                <option value="all">{t('learn.cardFilter.all')}</option>
+                <option value="unknown">{t('learn.cardFilter.unknown')}</option>
+                <option value="new">{t('learn.cardFilter.new')}</option>
+              </select>
+              <ChevronDown />
+            </div>
+          </label>
+          {cardFilter !== 'all' && <p id="card-filter-help">{t(`learn.cardFilterHelp.${cardFilter}`)}</p>}
+          <label><span>{t('learn.cardCount')}</span><div className="select-wrap"><select value={limit} onChange={(event) => setLimit(Number(event.target.value))}>{cardCountOptions(limit).map((value) => <option key={value} value={value}>{t(value === 1 ? 'common.cardsOne' : 'common.cardsMany', { count: number(value) })}</option>)}</select><ChevronDown /></div></label>
         </article>
       </section>
       {error && <p className="form-error centered" role="alert">{error}</p>}
-      <div className="setup-footer"><div><strong>{deck.title}</strong><span> · {sectionTitle || t('common.allSections')} · {t(`learn.selection.${selectionMode}`)} · {mode === 'typing' ? t('learn.modeTyping') : t('settings.revealCard')} · {t(limit === 1 ? 'common.cardsOne' : 'common.cardsMany', { count: number(limit) })}</span></div><button className="button primary large" type="button" disabled={starting || sections.loading || Boolean(sections.error) || !sections.data} onClick={() => void begin()}>{starting ? t('learn.preparing') : t('dashboard.start')} {!starting && <ArrowRight />}</button></div>
+      <div className="setup-footer"><div><strong>{deck.title}</strong><span> · {sectionTitle || t('common.allSections')} · {t(`learn.selection.${selectionMode}`)} · {mode === 'typing' ? t('learn.modeTyping') : t('settings.revealCard')} · {t(limit === 1 ? 'common.cardsOne' : 'common.cardsMany', { count: number(limit) })}</span></div><button className="button primary large" type="button" disabled={starting || savingDeck || sections.loading || Boolean(sections.error) || !availableSections} onClick={() => void begin()}>{starting ? t('learn.preparing') : t('dashboard.start')} {!starting && <ArrowRight />}</button></div>
     </main>
   );
 }
 
-function Study({ session, setSession, leave }: { session: StudySession; setSession(value: StudySession): void; leave(selection?: SelectionMode): void }) {
+function Study({ session, setSession, leave, specialVerbs }: { session: StudySession; setSession(value: StudySession): void; leave(selection?: SelectionMode): void; specialVerbs: boolean }) {
   const { number, t } = useI18n();
   const card = session.cards[0] ?? null;
   const [answer, setAnswer] = useState('');
   const [checked, setChecked] = useState<CheckedAnswer | null>(null);
   const [revealed, setRevealed] = useState(false);
-  const [solution, setSolution] = useState('');
+  const [solution, setSolution] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const startedAt = useRef(Date.now());
   const inputRef = useRef<HTMLInputElement>(null);
   const actionRef = useRef<HTMLButtonElement>(null);
+  const cardRef = useRef<HTMLButtonElement>(null);
   const inFlightRef = useRef(false);
   const mountedRef = useRef(true);
   const reviewAttemptRef = useRef<{ cardId: string; body: Record<string, unknown> } | null>(null);
@@ -213,14 +285,18 @@ function Study({ session, setSession, leave }: { session: StudySession; setSessi
     setSubmitting(true); setError('');
     try {
       const result = await api<CheckedAnswer>(`/study-sessions/${session.id}/check`, { method: 'POST', body: JSON.stringify({ item_id: card.item_id, answer }) });
-      if (mountedRef.current) { setChecked(result); setSolution(result.solution); }
+      if (mountedRef.current) setChecked(result);
     } catch (caught) {
       if (mountedRef.current) setError(caught instanceof ApiError ? caught.message : t('learn.checkError'));
     } finally { inFlightRef.current = false; if (mountedRef.current) setSubmitting(false); }
   }
 
-  async function reveal() {
-    if (!card || inFlightRef.current || revealed) return;
+  async function turnCard() {
+    if (!card || inFlightRef.current) return;
+    if (solution !== null) {
+      setRevealed(!revealed);
+      return;
+    }
     inFlightRef.current = true;
     setSubmitting(true); setError('');
     try {
@@ -267,13 +343,14 @@ function Study({ session, setSession, leave }: { session: StudySession; setSessi
   // restore focus to the previous card after an asynchronous review.
   useLayoutEffect(() => {
     if (submitting) return;
-    const target = checked || revealed ? actionRef.current : inputRef.current;
+    // A revealed flashcard must never focus a rating: Space/Enter would submit it.
+    const target = session.input_mode === 'reveal' ? cardRef.current : checked ? actionRef.current : inputRef.current;
     target?.focus();
-  }, [checked, revealed, submitting]);
+  }, [checked, revealed, submitting, session.input_mode]);
 
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
-      if (!card || event.isComposing) return;
+      if (!card || event.isComposing || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
       const target = event.target instanceof Element ? event.target : null;
       const interactive = Boolean(target?.closest('input, textarea, select, button, a, [contenteditable="true"]'));
       if (session.input_mode === 'typing' && checked && event.key === 'Enter' && (!interactive || target?.closest('.answer-result'))) {
@@ -282,10 +359,19 @@ function Study({ session, setSession, leave }: { session: StudySession; setSessi
         return;
       }
       if (submitting || event.repeat) return;
-      if (session.input_mode === 'reveal' && !revealed && !interactive && (event.key === ' ' || event.key === 'Enter')) {
-        event.preventDefault(); void reveal();
-      } else if (session.input_mode === 'reveal' && revealed && !interactive && ['1', '2'].includes(event.key)) {
-        event.preventDefault(); void rate(event.key === '2');
+      const onCard = target?.closest('.card-turn-target');
+      const onReviewControl = onCard || target?.closest('.continue-button, .binary-rating');
+      if (session.input_mode === 'reveal' && !event.shiftKey) {
+        if (event.key === 'Tab' && !revealed && (!interactive || onReviewControl)) {
+          // Let Tab continue through the controls. Shift+Tab always navigates back.
+          void turnCard();
+        } else if (!revealed && !interactive && (event.key === ' ' || event.key === 'Enter')) {
+          event.preventDefault();
+          void turnCard();
+        } else if (revealed && (!interactive || onReviewControl) && ['ArrowLeft', 'ArrowRight', '1', '2'].includes(event.key)) {
+          event.preventDefault();
+          void rate(event.key === 'ArrowRight' || event.key === '2');
+        }
       } else if (session.input_mode === 'typing' && checked && !interactive && ['1', '2', '3', '4'].includes(event.key)) {
         event.preventDefault(); void rate(Number(event.key) - 1);
       }
@@ -296,46 +382,51 @@ function Study({ session, setSession, leave }: { session: StudySession; setSessi
 
   if (session.complete || !card) {
     const accuracy = session.reviewed ? Math.round((session.correct_reviewed / session.reviewed) * 100) : 0;
-    return <main className="study-shell"><section className="completion-card panel"><span className="completion-icon"><Sparkles /></span><p className="section-kicker">{t('learn.completed')}</p><h1>{t(session.selection_mode === 'mistakes' && session.total === 0 ? 'learn.noMistakes' : 'learn.wellDone')}</h1><p>{session.selection_mode === 'mistakes' && session.total === 0 ? t('learn.noMistakesText') : t('learn.completedText', { count: number(session.reviewed), source: session.section_titles?.join(', ') || session.section_title || session.deck_title })}</p><div className="completion-stats"><div><strong>{number(session.reviewed)}</strong><span>{t('learn.reviewed')}</span></div><div><strong>{number(accuracy)}%</strong><span>{t('learn.known')}</span></div></div><div className="completion-actions">{session.correct_reviewed < session.reviewed && <button className="button secondary" onClick={() => leave('mistakes')}><RotateCcw /> {t('learn.repeatMistakes')}</button>}<button className="button primary" onClick={() => leave()}>{t('learn.newSessionButton')}</button><Link className="button secondary" to="/">{t('learn.overview')}</Link></div></section></main>;
+    return <main className="study-shell"><section className="completion-card panel"><span className="completion-icon"><Sparkles /></span><p className="section-kicker">{t('learn.completed')}</p><h1>{t(session.selection_mode === 'mistakes' && session.total === 0 ? 'learn.noMistakes' : 'learn.wellDone')}</h1><p>{session.selection_mode === 'mistakes' && session.total === 0 ? t('learn.noMistakesText') : t('learn.completedText', { count: number(session.reviewed), source: session.section_titles?.join(', ') || session.section_title || session.deck_title })}</p><div className="completion-stats"><div><strong>{number(session.reviewed)}</strong><span>{t('learn.reviewed')}</span></div><div><strong>{number(accuracy)}%</strong><span>{t('learn.known')}</span></div></div><div className="completion-actions">{session.correct_reviewed < session.reviewed && <button className="button secondary" onClick={() => leave('mistakes')}><RotateCcw /> {t('learn.repeatMistakes')}</button>}<button className="button primary" onClick={() => leave()}>{t('learn.newSessionButton')}</button><Link className="button secondary" to={specialVerbs ? "/verben" : "/"}>{t('learn.overview')}</Link></div></section></main>;
   }
 
   const progress = session.total ? (session.reviewed / session.total) * 100 : 0;
-  const resultVisible = session.input_mode === 'typing' ? checked !== null : revealed;
   const promptLabel = card.direction === 'forward' ? session.front_label : session.back_label;
   const answerLabel = card.direction === 'forward' ? session.back_label : session.front_label;
+
+  const front = (
+    <div className="card-face card-front">
+      <div className="card-meta"><span>{promptLabel}</span>{card.is_new && <em>{t('learn.newCard')}</em>}</div>
+      <p>{t('learn.question', { language: answerLabel })}</p>
+      <h1 lang={card.prompt_language}>{card.prompt}</h1>
+      <CardMetadata metadata={card.metadata} />
+    </div>
+  );
 
   return (
     <main className="study-shell">
       <header className="study-header"><button className="icon-button" type="button" disabled={submitting} onClick={() => leave()} aria-label={t('learn.leave')}><ArrowLeft /></button><div><span>{card.section_title ?? session.deck_title}</span><small>{promptLabel} → {answerLabel}</small></div><strong>{number(session.reviewed + 1)} <span>{t('common.of')} {number(session.total)}</span></strong></header>
-      <div className="study-progress"><span style={{ width: `${progress}%` }} /></div>
+      <div className="study-progress" role="progressbar" aria-label={t('nav.progress')} aria-valuenow={session.reviewed} aria-valuemin={0} aria-valuemax={session.total}><span style={{ width: `${progress}%` }} /></div>
       <section className="study-stage">
-        <div className={`flashcard ${resultVisible ? 'revealed' : ''} ${session.input_mode === 'reveal' ? 'flip-mode' : ''}`}>
-          <div className="card-face card-front">
-            <div className="card-meta"><span>{promptLabel}</span>{card.is_new && <em>{t('learn.newCard')}</em>}</div>
-            <p>{t('learn.question', { language: answerLabel })}</p>
-            <h1 lang={card.prompt_language}>{card.prompt}</h1>
-            <CardMetadata metadata={card.metadata} />
-          </div>
-          {session.input_mode === 'reveal' && revealed && <div className="card-face card-back"><div className="card-meta"><span>{t('learn.solution', { language: answerLabel })}</span><CheckCircle2 /></div><p>{t('learn.solutionIs')}</p><h2 lang={card.answer_language}>{solution}</h2><CardMetadata metadata={card.metadata} /><small>{t('learn.honestRating')}</small></div>}
-        </div>
+        {session.input_mode === 'reveal' ? <ReviewCard turnRef={cardRef} revealed={revealed} busy={submitting} turn={turnCard} rate={rate}>
+          {front}
+          {revealed && <div className="card-face card-back"><div className="card-meta"><span>{t('learn.solution', { language: answerLabel })}</span><CheckCircle2 /></div><p>{t('learn.solutionIs')}</p><h2 lang={card.answer_language}>{solution}</h2><CardMetadata metadata={card.metadata} /></div>}
+        </ReviewCard> : <div className="flashcard">{front}</div>}
 
         {session.input_mode === 'typing' && !checked && <form className="answer-form" onSubmit={check}><label htmlFor="answer">{t('learn.yourAnswer')}</label><div><input ref={inputRef} id="answer" autoComplete="off" value={answer} onChange={(event) => setAnswer(event.target.value)} placeholder={t('learn.answerPlaceholder', { language: answerLabel })} /><button className="button primary" disabled={!answer.trim() || submitting}>{t('learn.check')} <ArrowRight /></button></div></form>}
-        {session.input_mode === 'typing' && checked && <section className={`answer-result ${checked.correct ? 'correct' : 'incorrect'}`}><header className="answer-result-header">{checked.correct ? <Check /> : <X />}<div className="answer-result-copy"><strong>{checked.correct ? t('landing.correct') : checked.missing_meanings?.length ? t('learn.incomplete') : t('learn.notQuite')}</strong>{!checked.correct && !!checked.missing_meanings?.length && <span>{t('learn.missingMeanings')} <b lang={card.answer_language}>{checked.missing_meanings.join(' · ')}</b></span>}<span>{t('learn.solutionInline')} <HighlightedSolution solution={solution} answer={answer} language={card.answer_language} /></span></div></header>{!checked.correct && <button type="button" className="button secondary accept-answer-button" disabled={submitting} onClick={() => void rate(2, true)}><Check /> {t('learn.acceptAnswer')}</button>}<div className="rating-grid">{ratingOptions.map((option) => <button type="button" key={option.value} className={option.tone} disabled={submitting} onClick={() => void rate(option.value)}>{option.value === 0 && <RotateCcw />}<span>{t(option.label as MessageKey)}<small>{t('learn.key', { key: option.key })}</small></span></button>)}</div><button ref={actionRef} type="button" className="button primary next-card-button" disabled={submitting} onClick={() => void rate(checked.correct ? 2 : 0)}>{t('learn.nextCard')} <small>{t('learn.key', { key: 'Enter' })}</small><ArrowRight /></button></section>}
-        {session.input_mode === 'reveal' && !revealed && <button className="button primary large continue-button" disabled={submitting} onClick={() => void reveal()}>{t('learn.flip')} <Layers3 /></button>}
-        {session.input_mode === 'reveal' && revealed && <div className="binary-rating"><button ref={actionRef} className="button secondary no" disabled={submitting} onClick={() => void rate(false)}><X /> {t('learn.didNotKnow')} <small>1</small></button><button className="button secondary yes" disabled={submitting} onClick={() => void rate(true)}><Check /> {t('learn.didKnow')} <small>2</small></button></div>}
+        {session.input_mode === 'typing' && checked && <section className={`answer-result ${checked.correct ? 'correct' : 'incorrect'}`}><header className="answer-result-header">{checked.correct ? <Check /> : <X />}<div className="answer-result-copy"><strong>{checked.correct ? t('landing.correct') : checked.missing_meanings?.length ? t('learn.incomplete') : t('learn.notQuite')}</strong>{!checked.correct && !!checked.missing_meanings?.length && <span>{t('learn.missingMeanings')} <b lang={card.answer_language}>{checked.missing_meanings.join(' · ')}</b></span>}<span>{t('learn.solutionInline')} <HighlightedSolution solution={checked.solution} answer={answer} language={card.answer_language} /></span></div></header>{!checked.correct && <button type="button" className="button secondary accept-answer-button" disabled={submitting} onClick={() => void rate(2, true)}><Check /> {t('learn.acceptAnswer')}</button>}<div className="rating-grid">{ratingOptions.map((option) => <button type="button" key={option.value} className={option.tone} disabled={submitting} onClick={() => void rate(option.value)}>{option.value === 0 && <RotateCcw />}<span>{t(option.label as MessageKey)}<small>{t('learn.key', { key: option.key })}</small></span></button>)}</div><button ref={actionRef} type="button" className="button primary next-card-button" disabled={submitting} onClick={() => void rate(checked.correct ? 2 : 0)}>{t('learn.nextCard')} <small>{t('learn.key', { key: 'Enter' })}</small><ArrowRight /></button></section>}
+        {session.input_mode === 'reveal' && !revealed && <button className="button primary large continue-button" disabled={submitting} aria-keyshortcuts="Tab" onClick={() => void turnCard()}>{t('learn.flip')} <Layers3 /></button>}
+        {session.input_mode === 'reveal' && revealed && <div className="binary-rating"><button className="button secondary no" aria-keyshortcuts="ArrowLeft 1" disabled={submitting} onClick={() => void rate(false)}><X /> {t('learn.didNotKnow')} <kbd aria-hidden="true">←</kbd></button><button className="button secondary yes" aria-keyshortcuts="ArrowRight 2" disabled={submitting} onClick={() => void rate(true)}><Check /> {t('learn.didKnow')} <kbd aria-hidden="true">→</kbd></button></div>}
+        {session.input_mode === 'reveal' && <p className="review-card-hint" id="review-card-hint">{t(revealed ? 'learn.swipeHint' : 'learn.turnHint')}</p>}
         {error && <p className="form-error centered" role="alert">{error}</p>}
       </section>
     </main>
   );
 }
 
-export function LearnPage() {
+export function LearnPage({ specialVerbs = false }: { specialVerbs?: boolean }) {
   const { t } = useI18n();
   const { user, updateUser } = useAuth();
   const [params, setParams] = useSearchParams();
   const [session, setSession] = useState<StudySession | null>(null);
   const [resumeError, setResumeError] = useState('');
-  const decks = useResource(() => api<Deck[]>('/decks'));
+  const decks = useResource(() => api<Deck[]>('/decks?kind=all'));
+  const availableDecks = decks.data?.filter((deck) => isSpecialVerbDeck(deck) === specialVerbs) ?? [];
   const sessionId = params.get('session');
 
   useEffect(() => {
@@ -353,9 +444,14 @@ export function LearnPage() {
     return () => { active = false; };
   }, [sessionId]);
 
-  async function start(config: StartConfig) {
-    const next = await api<StudySession>('/study-sessions', { method: 'POST', body: JSON.stringify(config) });
-    if (user) {
+  async function start({ cardFilter, ...config }: StartConfig) {
+    const next = await api<StudySession>('/study-sessions', {
+      method: 'POST',
+      body: JSON.stringify({ ...config, skip_known: cardFilter === 'unknown', new_only: cardFilter === 'new' }),
+    });
+    if (user && specialVerbs) {
+      updateUser({ ...user, selected_verb_deck_id: config.deck_id });
+    } else if (user && next.kind !== 'special_verbs' && !specialVerbs) {
       updateUser({
         ...user,
         selected_deck_id: config.deck_id,
@@ -369,6 +465,7 @@ export function LearnPage() {
     setSession(next);
     const search = new URLSearchParams();
     search.set('session', next.id);
+    if (cardFilter !== 'all') search.set('cardFilter', cardFilter);
     setParams(search, { replace: true });
   }
 
@@ -376,16 +473,28 @@ export function LearnPage() {
     setSession(null);
     const search = new URLSearchParams();
     if (session?.deck_id) search.set('deck', session.deck_id);
+    if (session?.direction) search.set('direction', session.direction);
     for (const id of session?.section_ids ?? (session?.section_id ? [session.section_id] : [])) search.append('section', id);
     if (selection ?? session?.selection_mode) search.set('selection', selection ?? session!.selection_mode);
+    const cardFilter = getCardFilter(params);
+    if (cardFilter !== 'all') {
+      search.set('cardFilter', cardFilter === 'new' && selection === 'mistakes' ? 'unknown' : cardFilter);
+    }
     setParams(search, { replace: true });
   }
 
   if (resumeError) return <PageError message={resumeError} retry={() => setParams({}, { replace: true })} />;
   if (sessionId && !session) return <PageLoading label={t('learn.sessionLoading')} />;
-  if (session) return <Study key={`${session.id}:${session.cards[0]?.item_id ?? "complete"}`} session={session} setSession={setSession} leave={leave} />;
+  if (session && (session.kind === 'special_verbs') !== specialVerbs) {
+    return <Navigate replace to={`${learnPath(session.kind === 'special_verbs')}?${params}`} />;
+  }
+  if (session) return <Study specialVerbs={specialVerbs} key={`${session.id}:${session.cards[0]?.item_id ?? "complete"}`} session={session} setSession={setSession} leave={leave} />;
   if (decks.loading) return <PageLoading label={t('common.decksLoading')} />;
   if (!decks.data) return <PageError message={decks.error} retry={() => void decks.reload()} />;
-  if (decks.data.length === 0) return <main className="page-wrap"><section className="empty-state panel"><Layers3 /><h2>{t('cards.noDeck')}</h2><p>{t('learn.emptyDecksText')}</p></section></main>;
-  return <Setup decks={decks.data} start={start} />;
+  const requestedDeck = decks.data.find((deck) => deck.id === params.get('deck'));
+  if (requestedDeck && isSpecialVerbDeck(requestedDeck) !== specialVerbs) {
+    return <Navigate replace to={`${learnPath(isSpecialVerbDeck(requestedDeck))}?${params}`} />;
+  }
+  if (availableDecks.length === 0) return <main className="page-wrap"><section className="empty-state panel"><Layers3 /><h2>{t(specialVerbs ? 'verbs.empty' : 'cards.noDeck')}</h2><p>{t(specialVerbs ? 'verbs.emptyHelp' : 'learn.emptyDecksText')}</p></section></main>;
+  return <Setup decks={availableDecks} start={start} specialVerbs={specialVerbs} />;
 }

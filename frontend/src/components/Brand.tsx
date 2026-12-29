@@ -5,7 +5,7 @@ export function Brand({ compact = false }: { compact?: boolean }) {
   const { t } = useI18n();
   return (
     <Link className="brand" to="/" aria-label={t('brand.home')}>
-      <span className={compact ? 'brand-mark compact' : 'brand-mark'} aria-hidden="true">VT</span>
+      <img className={compact ? 'brand-mark compact' : 'brand-mark'} src="/favicon.svg" alt="" />
       <span>Vocabulary Trainer</span>
     </Link>
   );

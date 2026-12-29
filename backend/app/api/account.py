@@ -1,8 +1,11 @@
+import uuid
+
 from fastapi import APIRouter, Response, status
 from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from starlette.concurrency import run_in_threadpool
 
+from app.deck_kinds import PRINCIPAL_PARTS_MATCHER
 from app.dependencies import CurrentAuthWithCsrf, Database, SettingsDependency
 from app.errors import ApiError
 from app.models import Card, Deck, Section, StudySession, User, UserCardPreference, UserCardProgress
@@ -52,6 +55,28 @@ async def update_profile(
     return user
 
 
+@router.put("/selected-deck/{deck_id}", response_model=UserPublic)
+async def select_deck(
+    deck_id: uuid.UUID,
+    auth: CurrentAuthWithCsrf,
+    db: Database,
+) -> User:
+    await lock_learning_state(db, auth.user.id)
+    deck = await db.scalar(select(Deck).where(Deck.id == deck_id, Deck.status == "published"))
+    if deck is None:
+        raise ApiError(404, "deck_not_found", "Dieses Deck ist nicht veröffentlicht.")
+    user = auth.user
+    await db.refresh(user)
+    if deck.front_matcher == PRINCIPAL_PARTS_MATCHER:
+        user.selected_verb_deck_id = deck.id
+    elif user.selected_deck_id != deck.id:
+        user.selected_deck_id = deck.id
+        user.selected_section_id = None
+        user.selected_section_ids = []
+    await db.commit()
+    return user
+
+
 @router.patch("/settings", response_model=UserPublic)
 async def update_settings(
     payload: SettingsUpdate,
@@ -71,6 +96,7 @@ async def update_settings(
         deck = await db.scalar(
             select(Deck).where(
                 Deck.id == payload.selected_deck_id,
+                Deck.front_matcher != PRINCIPAL_PARTS_MATCHER,
                 Deck.status == "published",
             )
         )

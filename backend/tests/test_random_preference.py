@@ -68,3 +68,36 @@ async def test_random_samples_all_97_chapters_and_persists_the_selection(monkeyp
         )
         assert saved.json()["selection_mode"] == "adaptive"
         assert (await client.get("/api/v1/auth/me")).json()["selection_mode"] == "adaptive"
+
+
+@pytest.mark.asyncio
+async def test_remember_deck_before_practice_and_start_large_sessions():
+    app = create_app(_settings())
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client,
+    ):
+        await _register(client, "long-session@example.com")
+        first, sections, _ = await make_deck(app)
+        deck, _, _ = await make_deck(app, slug="second-deck", count=500)
+        headers = _mutation_headers(client)
+        await client.patch("/api/v1/account/settings", headers=headers, json={
+            "daily_goal": 12, "input_mode": "reveal", "direction": "reverse",
+            "selected_deck_id": str(first.id), "selected_section_id": str(sections[0].id),
+        })
+        saved = await client.put(f"/api/v1/account/selected-deck/{deck.id}", headers=headers)
+        assert saved.status_code == 200, saved.text
+        profile = (await client.get("/api/v1/auth/me")).json()
+        assert profile["selected_deck_id"] == str(deck.id)
+        assert profile["selected_section_id"] is None
+        assert profile["selected_section_ids"] == []
+        assert profile["direction"] == "reverse"
+        payload = {"deck_id": str(deck.id), "input_mode": "reveal", "direction": "mixed"}
+        for limit in (100, 250, 500):
+            response = await client.post("/api/v1/study-sessions", headers=headers,
+                                         json={**payload, "limit": limit})
+            assert response.status_code == 200, response.text
+            assert len({card["card_id"] for card in response.json()["cards"]}) == limit
+        rejected = await client.post("/api/v1/study-sessions", headers=headers,
+                                     json={**payload, "limit": 501})
+        assert rejected.status_code == 422

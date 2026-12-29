@@ -15,6 +15,8 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    // Let jsdom provide localStorage even when Node enables its own Web Storage.
+    execArgv: ['--no-experimental-webstorage'],
     setupFiles: './src/test-setup.ts',
   },
 });
