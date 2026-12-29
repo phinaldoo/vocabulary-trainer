@@ -18,11 +18,12 @@ function setup(url = '/vokabeln') {
 describe('all vocabulary', () => {
   beforeEach(() => {
     mockApi.mockReset();
-    card = { ...card, difficulty: 'auto', favorite: false };
+    card = { ...card, difficulty: 'auto', favorite: false, metadata: { gender: 'f.', part_of_speech: 'noun', additional_info: 'First', additional_info_2: 'Second' } };
     mockApi.mockImplementation((path: string, options?: RequestInit) => {
       if (path === '/decks') return Promise.resolve([deck]);
       if (path.startsWith('/sections?')) return Promise.resolve([{ id: 'section-1', title: 'Chapter 1' }]);
       if (path.startsWith('/cards?')) return Promise.resolve({ items: [card], total: 40, pages: 2, page: Number(new URLSearchParams(path.split('?')[1]).get('page')), page_size: 36 });
+      if (path === '/favorites/card-1') { card = { ...card, favorite: options?.method === 'PUT' }; return Promise.resolve(undefined); }
       if (path === '/cards/card-1/difficulty') { card = { ...card, ...JSON.parse(String(options?.body)) }; return Promise.resolve({ difficulty: card.difficulty }); }
       throw new Error(path);
     });
@@ -63,9 +64,36 @@ describe('all vocabulary', () => {
     const original = mockApi.getMockImplementation()!;
     mockApi.mockImplementation((path: string, options?: RequestInit) => path.endsWith('/difficulty') ? Promise.reject(new Error('offline')) : original(path, options));
     const user = userEvent.setup(); setup();
-    await user.selectOptions(await screen.findByRole('combobox', { name: 'Difficulty for rosa' }), 'hard');
+    await user.click(await screen.findByRole('button', { name: 'rosa' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Difficulty for rosa' }), 'hard');
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Difficulty for rosa' })).toHaveValue('auto');
     expect(screen.getByRole('combobox', { name: 'Difficulty for rosa' })).toBeEnabled();
+  });
+
+  it('toggles a favorite from the card without opening its details', async () => {
+    const user = userEvent.setup(); setup();
+    await user.click(await screen.findByRole('button', { name: 'Add rosa to favorites' }));
+    await user.click(await screen.findByRole('button', { name: 'Remove rosa from favorites' }));
+    expect(await screen.findByRole('button', { name: 'Add rosa to favorites' })).toBeEnabled();
+    expect(mockApi.mock.calls.filter(([path]) => path === '/favorites/card-1').map(([, options]) => options.method)).toEqual(['PUT', 'DELETE']);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('shows metadata columns only when they hold values', async () => {
+    card = { ...card, metadata: { ...card.metadata, gender: '', additional_info: '', additional_info_2: '' } };
+    setup('/vokabeln?view=list');
+    expect(await screen.findByRole('columnheader', { name: 'Part of speech' })).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Gender' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Additional information' })).not.toBeInTheDocument();
+  });
+
+  it('reverses the order and resets active filters in one step', async () => {
+    const user = userEvent.setup(); setup('/vokabeln?state=new&section=section-1&q=ro&view=list');
+    await user.click(await screen.findByRole('button', { name: 'Sort direction: Ascending' }));
+    await waitFor(() => expect(mockApi).toHaveBeenCalledWith(expect.stringContaining('sort_direction=desc')));
+    await user.click(screen.getByRole('button', { name: 'Reset filters' }));
+    expect(screen.getByTestId('location').textContent).toBe('?view=list&order=desc');
+    expect(screen.queryByRole('button', { name: 'Reset filters' })).not.toBeInTheDocument();
   });
 });

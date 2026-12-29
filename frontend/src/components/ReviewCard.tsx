@@ -1,3 +1,4 @@
+import { Check, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { PointerEvent, ReactNode, Ref } from 'react';
 import { useI18n } from '../i18n';
@@ -18,12 +19,14 @@ export function ReviewCard({ children, revealed, busy, turn, rate, turnRef }: Pr
   const { t } = useI18n();
   const pointer = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
   const suppressClick = useRef(false);
-  const [offset, setOffset] = useState(0);
+  const [drag, setDrag] = useState(0);
+  const offset = Math.max(-90, Math.min(90, drag * 0.55));
+  const armed = Math.abs(drag) >= swipeDistance ? ' armed' : '';
 
   function cancel() {
     pointer.current = null;
     suppressClick.current = true;
-    setOffset(0);
+    setDrag(0);
   }
 
   function start(event: PointerEvent<HTMLButtonElement>) {
@@ -48,7 +51,7 @@ export function ReviewCard({ children, revealed, busy, turn, rate, turnRef }: Pr
       cancel();
       return;
     }
-    if (revealed) setOffset(Math.max(-90, Math.min(90, dx * 0.55)));
+    if (revealed) setDrag(dx);
   }
 
   function finish(event: PointerEvent<HTMLButtonElement>) {
@@ -58,23 +61,22 @@ export function ReviewCard({ children, revealed, busy, turn, rate, turnRef }: Pr
     const dy = event.clientY - start.y;
     suppressClick.current = start.moved || Math.max(Math.abs(dx), Math.abs(dy)) > tapSlop;
     pointer.current = null;
-    setOffset(0);
+    setDrag(0);
     if (revealed && !busy && Math.abs(dx) >= swipeDistance && Math.abs(dx) > Math.abs(dy) * 1.5) {
       rate(dx > 0);
     }
   }
 
-  return <div className="review-viewport">
-    <div className={`flashcard flip-mode${revealed ? ' revealed' : ''}`}
-      style={offset ? { transform: `translateX(${offset}px) rotate(${offset / 22}deg)`, transition: 'none' } : undefined}>
-      {children}
-      <button ref={turnRef} type="button" className="card-turn-target" disabled={busy}
-        aria-label={t('learn.turnCard')} aria-describedby="review-card-hint"
-        onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={cancel}
-        onLostPointerCapture={() => { if (pointer.current) cancel(); }}
-        onClick={event => {
-          if (!suppressClick.current || event.detail === 0) turn();
-        }} />
-    </div>
+  return <div className={`flashcard flip-mode${revealed ? ' revealed' : ''}`}
+    style={offset ? { transform: `translateX(${offset}px) rotate(${offset / 22}deg)`, transition: 'none' } : undefined}>
+    {children}
+    {drag > tapSlop && <span className={`swipe-label yes${armed}`} aria-hidden="true"><Check /> {t('learn.didKnow')}</span>}
+    {drag < -tapSlop && <span className={`swipe-label no${armed}`} aria-hidden="true"><X /> {t('learn.didNotKnow')}</span>}
+    <button ref={turnRef} type="button" className="card-turn-target" disabled={busy} aria-label={t('learn.turnCard')}
+      onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={cancel}
+      onLostPointerCapture={() => { if (pointer.current) cancel(); }}
+      onClick={event => {
+        if (!suppressClick.current || event.detail === 0) turn();
+      }} />
   </div>;
 }

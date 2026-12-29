@@ -1,75 +1,70 @@
-import { DeckSelect } from '../components/DeckSelect';
-import { ReviewCard } from '../components/ReviewCard';
-import { CardMetadata } from '../components/CardMetadata';
-import {
-  ArrowLeft,
-  ArrowRight,
-  Check,
-  CheckCircle2,
-  ChevronDown,
-  Keyboard,
-  Layers3,
-  RotateCcw,
-  Search,
-  Sparkles,
-  SlidersHorizontal,
-  X,
-} from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Layers, RotateCcw, X } from 'lucide-react';
 import { FormEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { api, ApiError, createIdempotencyKey } from '../api/client';
 import { useResource } from '../api/useResource';
 import { useAuth } from '../auth/AuthContext';
-import { PageError, PageLoading } from '../components/PageState';
+import { CardMetadata } from '../components/CardMetadata';
+import { Field, SearchField, Select } from '../components/Controls';
+import { DeckSelect } from '../components/DeckSelect';
+import { PageHeader } from '../components/Headers';
 import { HighlightedSolution } from '../components/HighlightedSolution';
+import { EmptyState, PageError, PageLoading } from '../components/PageState';
+import { ReviewCard } from '../components/ReviewCard';
 import type { Deck, Direction, InputMode, ReviewResult, Section, SelectionMode, StudySession } from '../types';
 import { cardCountOptions, isSpecialVerbDeck, learnPath, resolveDeck } from '../lib/learningMode';
 import { useI18n } from '../i18n';
-import type { MessageKey } from '../i18n/messages';
 
 type CheckedAnswer = { correct: boolean; solution: string; match_kind: string | null; missing_meanings?: string[] };
 
 const ratingOptions = [
-  { value: 0, label: 'learn.ratingAgain', key: '1', tone: 'again' },
-  { value: 1, label: 'learn.ratingHard', key: '2', tone: 'hard' },
-  { value: 2, label: 'learn.ratingGood', key: '3', tone: 'good' },
-  { value: 3, label: 'learn.ratingEasy', key: '4', tone: 'easy' },
+  { value: 0, label: 'learn.ratingAgain', key: '1' },
+  { value: 1, label: 'learn.ratingHard', key: '2' },
+  { value: 2, label: 'learn.ratingGood', key: '3' },
+  { value: 3, label: 'learn.ratingEasy', key: '4' },
 ] as const;
 
-function SectionPicker({
-  sections,
-  selected,
-  onSelect,
-}: {
-  sections: Section[];
-  selected: string[];
-  onSelect(value: string[]): void;
-}) {
+/** Longer texts get a smaller size, so a card fits its phrase without scrolling. */
+function wordClass(text: string) {
+  return text.length > 28 ? 'word long' : 'word';
+}
+
+/** Short lists are quicker to scan than to search. */
+const searchableSections = 8;
+
+function SectionPicker({ sections, selected, onSelect }: { sections: Section[]; selected: string[]; onSelect(value: string[]): void }) {
   const { language, number, t } = useI18n();
   const [query, setQuery] = useState('');
   const filtered = sections.filter((section) =>
     section.title.toLocaleLowerCase(language).includes(query.trim().toLocaleLowerCase(language)),
   );
   const total = sections.reduce((sum, section) => sum + section.total, 0);
+  const cards = (count: number) => t(count === 1 ? 'common.cardsOne' : 'common.cardsMany', { count: number(count) });
+
+  function toggle(id: string) {
+    onSelect(selected.includes(id) ? selected.filter((value) => value !== id) : [...selected, id]);
+  }
 
   return (
-    <div className="chapter-picker">
-      <label className="search-field" htmlFor="section-search">
-        <Search aria-hidden="true" />
-        <input id="section-search" aria-label={t('learn.searchSection')} value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('learn.searchSection')} />
-      </label>
-      <div className="chapter-grid" role="group" aria-label={t('learn.chooseSection')}>
-        <button type="button" aria-pressed={selected.length === 0} className={selected.length === 0 ? 'selected all-chapters' : 'all-chapters'} onClick={() => onSelect([])}>
-          <span><Layers3 /> {t('common.allSections')}</span><small>{t(total === 1 ? 'common.cardsOne' : 'common.cardsMany', { count: number(total) })}</small>
+    <div className="section-picker">
+      {sections.length > searchableSections && <SearchField value={query} onChange={setQuery} label={t('learn.searchSection')} />}
+      <div className="section-list" role="group" aria-label={t('admin.sections')}>
+        <button type="button" aria-pressed={selected.length === 0} onClick={() => onSelect([])}>
+          <span className="checkmark" aria-hidden="true"><Check /></span>
+          <span><strong>{t('common.allSections')}</strong><small>{cards(total)}</small></span>
         </button>
         {filtered.map((section) => (
-          <button key={section.id} type="button" aria-pressed={selected.includes(section.id)} className={selected.includes(section.id) ? 'selected' : ''} onClick={() => onSelect(selected.includes(section.id) ? selected.filter((id) => id !== section.id) : [...selected, section.id])}>
-            <span>{selected.includes(section.id) && <Check aria-hidden="true" />}{section.title}</span>
-            <small>{t('learn.sectionSummary', { cards: t(section.total === 1 ? 'common.cardsOne' : 'common.cardsMany', { count: number(section.total) }), percent: number(section.progress_percent) })}</small>
-            {section.due > 0 && <em>{t('learn.due', { count: number(section.due) })}</em>}
+          <button key={section.id} type="button" aria-pressed={selected.includes(section.id)} onClick={() => toggle(section.id)}>
+            <span className="checkmark" aria-hidden="true"><Check /></span>
+            <span>
+              <strong>{section.title}</strong>
+              <small>{t('learn.sectionSummary', { cards: cards(section.total), percent: number(section.progress_percent) })}</small>
+            </span>
+            {section.due > 0 && <span className="badge">{t('learn.due', { count: number(section.due) })}</span>}
           </button>
         ))}
       </div>
+      {filtered.length === 0 && query && <p role="status">{t('learn.noSections')}</p>}
     </div>
   );
 }
@@ -122,6 +117,9 @@ function Setup({ decks, start, specialVerbs }: { decks: Deck[]; start(config: St
   const [savingDeck, setSavingDeck] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState('');
+  // The dashboard links here with start=1 to begin with the saved settings.
+  const quickStart = params.get('start') === '1';
+  const quickStarted = useRef(false);
   const sections = useResource(async () => ({
     deckId,
     items: await api<Section[]>(`/sections?deck_id=${deckId}`),
@@ -132,6 +130,10 @@ function Setup({ decks, start, specialVerbs }: { decks: Deck[]; start(config: St
     if (sections.loading || sections.error || !availableSections) return;
     const valid = sectionIds.filter((id) => availableSections.some((section) => section.id === id));
     if (valid.length !== sectionIds.length) selectSection(valid);
+    else if (quickStart && !quickStarted.current) {
+      quickStarted.current = true;
+      void begin();
+    }
   }, [sectionIds, availableSections, sections.loading, sections.error, deckId]);
 
   async function begin() {
@@ -151,6 +153,11 @@ function Setup({ decks, start, specialVerbs }: { decks: Deck[]; start(config: St
       });
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : t('learn.startError'));
+      if (quickStart) {
+        const next = new URLSearchParams(params);
+        next.delete('start');
+        setParams(next, { replace: true });
+      }
     } finally {
       setStarting(false);
     }
@@ -188,70 +195,90 @@ function Setup({ decks, start, specialVerbs }: { decks: Deck[]; start(config: St
   }
 
   if (!deck) return null;
-  const sectionTitle = availableSections?.filter((section) => sectionIds.includes(section.id)).map((section) => section.title).join(', ');
+  if (quickStart && !error && !sections.error) return <PageLoading />;
+  const latinAnswers = deck.front_matcher === 'latin-principal-parts-v1' && direction !== 'forward';
 
   return (
-    <main className="page-wrap learn-setup">
-      <header className="page-header"><p className="section-kicker">{t(specialVerbs ? 'verbs.title' : 'learn.newSession')}</p><h1>{t('learn.whatToday')}</h1><p>{t('learn.setupIntro')}</p></header>
+    <main className="page-wrap">
+      {!specialVerbs && <PageHeader title={t('nav.learn')} />}
 
-      <section className="setup-section panel">
-        <div className="setup-heading"><span><Layers3 aria-hidden="true" /></span><h2>{t('learn.chooseDeckSection')}</h2></div>
-        <label className="deck-select"><span>{t('common.deck')}</span><DeckSelect decks={decks} value={deck.id} onChange={selectDeck} onSavingChange={setSavingDeck} disabled={starting} showLanguages /></label>
-        {sections.loading ? <PageLoading label={t('common.sectionsLoading')} /> : sections.error ? <PageError message={sections.error} retry={() => void sections.reload()} /> : availableSections ? <SectionPicker sections={availableSections} selected={sectionIds} onSelect={selectSection} /> : <PageError message={sections.error} retry={() => void sections.reload()} />}
-      </section>
+      <div className="setup-layout">
+        <section className="panel panel-body setup-content">
+          <DeckSelect decks={decks} value={deck.id} onChange={selectDeck} onSavingChange={setSavingDeck} disabled={starting} showLanguages />
+          {sections.loading ? <PageLoading />
+            : sections.error || !availableSections ? <PageError message={sections.error} retry={() => void sections.reload()} />
+              : <SectionPicker sections={availableSections} selected={sectionIds} onSelect={selectSection} />}
+        </section>
 
-      {deck.front_matcher === 'latin-principal-parts-v1' && <p className="panel verb-study-hint">{t('verbs.practiceHelp')}</p>}
-      <section className="setup-two-column">
-        <article className="setup-section panel">
-          <div className="setup-heading"><span><Keyboard aria-hidden="true" /></span><h2>{t('learn.studyMode')}</h2></div>
-          <div className="choice-cards">
-            <button type="button" aria-pressed={mode === 'typing'} className={mode === 'typing' ? 'selected' : ''} onClick={() => setMode('typing')}>
-              <span className="choice-icon"><Keyboard /></span><strong>{t('settings.typeAnswer')}</strong><small>{t('learn.typeAnswerText')}</small>{mode === 'typing' && <CheckCircle2 className="choice-check" />}
-            </button>
-            <button type="button" aria-pressed={mode === 'reveal'} className={mode === 'reveal' ? 'selected' : ''} onClick={() => setMode('reveal')}>
-              <span className="choice-icon"><Layers3 /></span><strong>{t('settings.revealCard')}</strong><small>{t('learn.revealText')}</small>{mode === 'reveal' && <CheckCircle2 className="choice-check" />}
-            </button>
+        <section className="panel panel-body field-stack setup-options">
+          <div className="choice-cards" role="group" aria-label={t('learn.studyMode')}>
+            {(['typing', 'reveal'] as const).map((value) => (
+              <button key={value} type="button" aria-pressed={mode === value} className={mode === value ? 'choice-card selected' : 'choice-card'} onClick={() => setMode(value)}>
+                {t(value === 'typing' ? 'settings.typeAnswer' : 'settings.revealCard')}
+                <span className="checkmark round" aria-hidden="true"><Check /></span>
+              </button>
+            ))}
           </div>
-        </article>
-        <article className="setup-section panel compact-settings">
-          <div className="setup-heading"><span><SlidersHorizontal aria-hidden="true" /></span><h2>{t('learn.directionSize')}</h2></div>
-          <label><span>{t('settings.direction')}</span><div className="select-wrap"><select value={direction} onChange={(event) => setDirection(event.target.value as Direction)}><option value="forward">{deck.front_label} → {deck.back_label}</option><option value="reverse">{deck.back_label} → {deck.front_label}</option><option value="mixed">{t('settings.mixed')}</option></select><ChevronDown /></div></label>
-          <label>
-            <span>{t('learn.selectionMode')}</span>
-            <div className="select-wrap">
-              <select aria-describedby="selection-help" value={selectionMode} onChange={(event) => selectMode(event.target.value)}>
-                {(['scheduled', 'random', 'adaptive', 'mistakes'] as const).map((value) => (
-                  <option key={value} value={value} disabled={value === 'mistakes' && cardFilter === 'new'}>
-                    {t(`learn.selection.${value}`)}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown />
-            </div>
-          </label>
-          <p id="selection-help">{t(selectionMode === 'scheduled' && cardFilter === 'new' ? 'learn.selectionHelp.scheduledNew' : `learn.selectionHelp.${selectionMode}`)} {t('learn.randomSections')}</p>
-          <label>
-            <span>{t('learn.cardFilter')}</span>
-            <div className="select-wrap">
-              <select
-                value={cardFilter}
-                disabled={starting}
-                aria-describedby={cardFilter === 'all' ? undefined : 'card-filter-help'}
-                onChange={(event) => selectCardFilter(event.target.value as CardFilter)}
-              >
-                <option value="all">{t('learn.cardFilter.all')}</option>
-                <option value="unknown">{t('learn.cardFilter.unknown')}</option>
-                <option value="new">{t('learn.cardFilter.new')}</option>
-              </select>
-              <ChevronDown />
-            </div>
-          </label>
-          {cardFilter !== 'all' && <p id="card-filter-help">{t(`learn.cardFilterHelp.${cardFilter}`)}</p>}
-          <label><span>{t('learn.cardCount')}</span><div className="select-wrap"><select value={limit} onChange={(event) => setLimit(Number(event.target.value))}>{cardCountOptions(limit).map((value) => <option key={value} value={value}>{t(value === 1 ? 'common.cardsOne' : 'common.cardsMany', { count: number(value) })}</option>)}</select><ChevronDown /></div></label>
-        </article>
+          <Field label={t('settings.direction')} hintId="direction-hint" hint={latinAnswers && t('verbs.latinHint')}>
+            <Select value={direction} aria-describedby={latinAnswers ? 'direction-hint' : undefined} onChange={(event) => setDirection(event.target.value as Direction)}>
+              <option value="forward">{deck.front_label} → {deck.back_label}</option>
+              <option value="reverse">{deck.back_label} → {deck.front_label}</option>
+              <option value="mixed">{t('settings.mixed')}</option>
+            </Select>
+          </Field>
+          <Field label={t('learn.selectionMode')} hintId="selection-hint" hint={selectionMode === 'adaptive' && t('learn.selectionHelp.adaptive')}>
+            <Select value={selectionMode} aria-describedby={selectionMode === 'adaptive' ? 'selection-hint' : undefined} onChange={(event) => selectMode(event.target.value)}>
+              {(['scheduled', 'random', 'adaptive', 'mistakes'] as const).map((value) => (
+                <option key={value} value={value} disabled={value === 'mistakes' && cardFilter === 'new'}>{t(`learn.selection.${value}`)}</option>
+              ))}
+            </Select>
+          </Field>
+          <Field label={t('learn.cardFilter')}>
+            <Select value={cardFilter} disabled={starting} onChange={(event) => selectCardFilter(event.target.value as CardFilter)}>
+              {(['all', 'unknown', 'new'] as const).map((value) => <option key={value} value={value}>{t(`learn.cardFilter.${value}`)}</option>)}
+            </Select>
+          </Field>
+          <Field label={t('learn.cardCount')}>
+            <Select value={limit} onChange={(event) => setLimit(Number(event.target.value))}>
+              {cardCountOptions(limit).map((value) => <option key={value} value={value}>{number(value)}</option>)}
+            </Select>
+          </Field>
+        </section>
+
+        <div className="start-bar">
+          {error && <p className="form-error" role="alert">{error}</p>}
+          <button className="button primary large wide" type="button" disabled={starting || savingDeck || sections.loading || Boolean(sections.error) || !availableSections} onClick={() => void begin()}>
+            {starting ? t('learn.preparing') : <>{t('dashboard.start')} <ArrowRight /></>}
+          </button>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+function SessionComplete({ session, leave, specialVerbs }: { session: StudySession; leave(selection?: SelectionMode): void; specialVerbs: boolean }) {
+  const { number, t } = useI18n();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const empty = session.total === 0;
+  const accuracy = session.reviewed ? Math.round((session.correct_reviewed / session.reviewed) * 100) : 0;
+
+  // The last answer removed the focused control; continue at the result.
+  useEffect(() => heading.current?.focus(), []);
+
+  return (
+    <main className="study-shell">
+      <section className="completion-card panel">
+        <h1 ref={heading} tabIndex={-1}>{t(session.selection_mode === 'mistakes' && empty ? 'learn.noMistakes' : 'learn.completed')}</h1>
+        {!empty && <div className="completion-score">
+          <strong>{number(accuracy)}%</strong>
+          <p>{t('learn.knownCount', { known: number(session.correct_reviewed), total: number(session.reviewed) })}</p>
+        </div>}
+        <div className="completion-actions">
+          <button type="button" className="button primary large" onClick={() => leave()}>{t('learn.newSessionButton')}</button>
+          {session.correct_reviewed < session.reviewed && <button type="button" className="button secondary large" onClick={() => leave('mistakes')}><RotateCcw /> {t('learn.repeatMistakes')}</button>}
+          <Link className="button ghost" to={specialVerbs ? '/verben' : '/'}>{t('learn.overview')}</Link>
+        </div>
       </section>
-      {error && <p className="form-error centered" role="alert">{error}</p>}
-      <div className="setup-footer"><div><strong>{deck.title}</strong><span> · {sectionTitle || t('common.allSections')} · {t(`learn.selection.${selectionMode}`)} · {mode === 'typing' ? t('learn.modeTyping') : t('settings.revealCard')} · {t(limit === 1 ? 'common.cardsOne' : 'common.cardsMany', { count: number(limit) })}</span></div><button className="button primary large" type="button" disabled={starting || savingDeck || sections.loading || Boolean(sections.error) || !availableSections} onClick={() => void begin()}>{starting ? t('learn.preparing') : t('dashboard.start')} {!starting && <ArrowRight />}</button></div>
     </main>
   );
 }
@@ -380,40 +407,87 @@ function Study({ session, setSession, leave, specialVerbs }: { session: StudySes
     return () => window.removeEventListener('keydown', shortcut);
   });
 
-  if (session.complete || !card) {
-    const accuracy = session.reviewed ? Math.round((session.correct_reviewed / session.reviewed) * 100) : 0;
-    return <main className="study-shell"><section className="completion-card panel"><span className="completion-icon"><Sparkles /></span><p className="section-kicker">{t('learn.completed')}</p><h1>{t(session.selection_mode === 'mistakes' && session.total === 0 ? 'learn.noMistakes' : 'learn.wellDone')}</h1><p>{session.selection_mode === 'mistakes' && session.total === 0 ? t('learn.noMistakesText') : t('learn.completedText', { count: number(session.reviewed), source: session.section_titles?.join(', ') || session.section_title || session.deck_title })}</p><div className="completion-stats"><div><strong>{number(session.reviewed)}</strong><span>{t('learn.reviewed')}</span></div><div><strong>{number(accuracy)}%</strong><span>{t('learn.known')}</span></div></div><div className="completion-actions">{session.correct_reviewed < session.reviewed && <button className="button secondary" onClick={() => leave('mistakes')}><RotateCcw /> {t('learn.repeatMistakes')}</button>}<button className="button primary" onClick={() => leave()}>{t('learn.newSessionButton')}</button><Link className="button secondary" to={specialVerbs ? "/verben" : "/"}>{t('learn.overview')}</Link></div></section></main>;
-  }
+  if (session.complete || !card) return <SessionComplete session={session} leave={leave} specialVerbs={specialVerbs} />;
 
   const progress = session.total ? (session.reviewed / session.total) * 100 : 0;
   const promptLabel = card.direction === 'forward' ? session.front_label : session.back_label;
   const answerLabel = card.direction === 'forward' ? session.back_label : session.front_label;
+  const suggestedRating = checked?.correct ? 2 : 0;
 
   const front = (
     <div className="card-face card-front">
-      <div className="card-meta"><span>{promptLabel}</span>{card.is_new && <em>{t('learn.newCard')}</em>}</div>
-      <p>{t('learn.question', { language: answerLabel })}</p>
-      <h1 lang={card.prompt_language}>{card.prompt}</h1>
-      <CardMetadata metadata={card.metadata} />
+      <div className="card-meta">
+        <span>{promptLabel}</span>
+        {card.is_new && <span className="badge">{t('learn.newCard')}</span>}
+      </div>
+      <div className="card-body">
+        <h1 className={wordClass(card.prompt)} lang={card.prompt_language}>{card.prompt}</h1>
+        <CardMetadata metadata={card.metadata} />
+      </div>
     </div>
   );
 
   return (
     <main className="study-shell">
-      <header className="study-header"><button className="icon-button" type="button" disabled={submitting} onClick={() => leave()} aria-label={t('learn.leave')}><ArrowLeft /></button><div><span>{card.section_title ?? session.deck_title}</span><small>{promptLabel} → {answerLabel}</small></div><strong>{number(session.reviewed + 1)} <span>{t('common.of')} {number(session.total)}</span></strong></header>
-      <div className="study-progress" role="progressbar" aria-label={t('nav.progress')} aria-valuenow={session.reviewed} aria-valuemin={0} aria-valuemax={session.total}><span style={{ width: `${progress}%` }} /></div>
-      <section className="study-stage">
-        {session.input_mode === 'reveal' ? <ReviewCard turnRef={cardRef} revealed={revealed} busy={submitting} turn={turnCard} rate={rate}>
-          {front}
-          {revealed && <div className="card-face card-back"><div className="card-meta"><span>{t('learn.solution', { language: answerLabel })}</span><CheckCircle2 /></div><p>{t('learn.solutionIs')}</p><h2 lang={card.answer_language}>{solution}</h2><CardMetadata metadata={card.metadata} /></div>}
-        </ReviewCard> : <div className="flashcard">{front}</div>}
+      <header className="study-header">
+        <button className="icon-button" type="button" disabled={submitting} onClick={() => leave()} aria-label={t('learn.leave')}><ArrowLeft /></button>
+        <strong>{card.section_title ?? session.deck_title}</strong>
+        <span>{t('common.progress', { current: number(session.reviewed + 1), total: number(session.total) })}</span>
+      </header>
+      <div className="progress-track" role="progressbar" aria-label={t('nav.progress')} aria-valuenow={session.reviewed} aria-valuemin={0} aria-valuemax={session.total}><span style={{ width: `${progress}%` }} /></div>
 
-        {session.input_mode === 'typing' && !checked && <form className="answer-form" onSubmit={check}><label htmlFor="answer">{t('learn.yourAnswer')}</label><div><input ref={inputRef} id="answer" autoComplete="off" value={answer} onChange={(event) => setAnswer(event.target.value)} placeholder={t('learn.answerPlaceholder', { language: answerLabel })} /><button className="button primary" disabled={!answer.trim() || submitting}>{t('learn.check')} <ArrowRight /></button></div></form>}
-        {session.input_mode === 'typing' && checked && <section className={`answer-result ${checked.correct ? 'correct' : 'incorrect'}`}><header className="answer-result-header">{checked.correct ? <Check /> : <X />}<div className="answer-result-copy"><strong>{checked.correct ? t('landing.correct') : checked.missing_meanings?.length ? t('learn.incomplete') : t('learn.notQuite')}</strong>{!checked.correct && !!checked.missing_meanings?.length && <span>{t('learn.missingMeanings')} <b lang={card.answer_language}>{checked.missing_meanings.join(' · ')}</b></span>}<span>{t('learn.solutionInline')} <HighlightedSolution solution={checked.solution} answer={answer} language={card.answer_language} /></span></div></header>{!checked.correct && <button type="button" className="button secondary accept-answer-button" disabled={submitting} onClick={() => void rate(2, true)}><Check /> {t('learn.acceptAnswer')}</button>}<div className="rating-grid">{ratingOptions.map((option) => <button type="button" key={option.value} className={option.tone} disabled={submitting} onClick={() => void rate(option.value)}>{option.value === 0 && <RotateCcw />}<span>{t(option.label as MessageKey)}<small>{t('learn.key', { key: option.key })}</small></span></button>)}</div><button ref={actionRef} type="button" className="button primary next-card-button" disabled={submitting} onClick={() => void rate(checked.correct ? 2 : 0)}>{t('learn.nextCard')} <small>{t('learn.key', { key: 'Enter' })}</small><ArrowRight /></button></section>}
-        {session.input_mode === 'reveal' && !revealed && <button className="button primary large continue-button" disabled={submitting} aria-keyshortcuts="Tab" onClick={() => void turnCard()}>{t('learn.flip')} <Layers3 /></button>}
-        {session.input_mode === 'reveal' && revealed && <div className="binary-rating"><button className="button secondary no" aria-keyshortcuts="ArrowLeft 1" disabled={submitting} onClick={() => void rate(false)}><X /> {t('learn.didNotKnow')} <kbd aria-hidden="true">←</kbd></button><button className="button secondary yes" aria-keyshortcuts="ArrowRight 2" disabled={submitting} onClick={() => void rate(true)}><Check /> {t('learn.didKnow')} <kbd aria-hidden="true">→</kbd></button></div>}
-        {session.input_mode === 'reveal' && <p className="review-card-hint" id="review-card-hint">{t(revealed ? 'learn.swipeHint' : 'learn.turnHint')}</p>}
-        {error && <p className="form-error centered" role="alert">{error}</p>}
+      <section className={session.input_mode === 'typing' ? 'study-stage typing' : 'study-stage'}>
+        <div className={session.cards.length > 1 ? 'card-stack' : 'card-stack last-card'}>
+          {session.input_mode === 'reveal' ? <ReviewCard turnRef={cardRef} revealed={revealed} busy={submitting} turn={turnCard} rate={rate}>
+            {front}
+            {revealed && solution !== null && <div className="card-face card-back">
+              <div className="card-meta"><span>{answerLabel}</span></div>
+              <div className="card-body">
+                <p className="word prompt" lang={card.prompt_language}>{card.prompt}</p>
+                <h2 className={wordClass(solution)} lang={card.answer_language}>{solution}</h2>
+                <CardMetadata metadata={card.metadata} />
+              </div>
+            </div>}
+          </ReviewCard> : <div className="flashcard">{front}</div>}
+        </div>
+
+        {session.input_mode === 'reveal' && !revealed && <div className="review-actions">
+          <button type="button" className="button primary continue-button" disabled={submitting} aria-keyshortcuts="Tab" onClick={() => void turnCard()}>{t('learn.flip')}</button>
+        </div>}
+        {session.input_mode === 'reveal' && revealed && <div className="review-actions binary-rating">
+          <button type="button" className="button secondary" aria-keyshortcuts="ArrowLeft 1" disabled={submitting} onClick={() => void rate(false)}><ArrowLeft /> {t('learn.didNotKnow')}</button>
+          <button type="button" className="button secondary" aria-keyshortcuts="ArrowRight 2" disabled={submitting} onClick={() => void rate(true)}>{t('learn.didKnow')} <ArrowRight /></button>
+        </div>}
+
+        {session.input_mode === 'typing' && !checked && <form className="answer-form" onSubmit={check}>
+          <label className="sr-only" htmlFor="answer">{t('learn.yourAnswer')}</label>
+          <div>
+            <input ref={inputRef} id="answer" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="go" lang={card.answer_language}
+              value={answer} onChange={(event) => setAnswer(event.target.value)} placeholder={t('learn.answerPlaceholder', { language: answerLabel })} />
+            <button className="button primary" disabled={!answer.trim() || submitting}>{t('learn.check')}</button>
+          </div>
+        </form>}
+        {session.input_mode === 'typing' && checked && <section className={`answer-result ${checked.correct ? 'correct' : 'incorrect'}`}>
+          <header className="answer-result-header">
+            {checked.correct ? <Check aria-hidden="true" /> : <X aria-hidden="true" />}
+            <div className="answer-result-copy" id="answer-result">
+              <strong>{t(checked.correct ? 'learn.correct' : checked.missing_meanings?.length ? 'learn.incomplete' : 'learn.notQuite')}</strong>
+              <span><HighlightedSolution solution={checked.solution} answer={answer} language={card.answer_language} /></span>
+              {!checked.correct && !!checked.missing_meanings?.length && <small>{t('learn.missingMeanings')} <b lang={card.answer_language}>{checked.missing_meanings.join(' · ')}</b></small>}
+              {!checked.correct && <small>{t('learn.yourAnswer')}: <q lang={card.answer_language}>{answer.trim()}</q></small>}
+            </div>
+          </header>
+          <div className="rating-grid">{ratingOptions.map((option) => (
+            <button type="button" key={option.value} className={option.value === suggestedRating ? 'suggested' : undefined} aria-keyshortcuts={option.key} disabled={submitting} onClick={() => void rate(option.value)}>
+              {t(option.label)} <kbd aria-hidden="true">{option.key}</kbd>
+            </button>
+          ))}</div>
+          <div className="answer-actions">
+            {!checked.correct && <button type="button" className="button secondary" disabled={submitting} onClick={() => void rate(2, true)}>{t('learn.acceptAnswer')}</button>}
+            <button ref={actionRef} type="button" className="button primary next-card-button" aria-describedby="answer-result" aria-keyshortcuts="Enter" disabled={submitting} onClick={() => void rate(suggestedRating)}>{t('learn.nextCard')} <ArrowRight /></button>
+          </div>
+        </section>}
+        {error && <p className="form-error" role="alert">{error}</p>}
       </section>
     </main>
   );
@@ -484,17 +558,20 @@ export function LearnPage({ specialVerbs = false }: { specialVerbs?: boolean }) 
   }
 
   if (resumeError) return <PageError message={resumeError} retry={() => setParams({}, { replace: true })} />;
-  if (sessionId && !session) return <PageLoading label={t('learn.sessionLoading')} />;
+  if (sessionId && !session) return <PageLoading />;
   if (session && (session.kind === 'special_verbs') !== specialVerbs) {
     return <Navigate replace to={`${learnPath(session.kind === 'special_verbs')}?${params}`} />;
   }
   if (session) return <Study specialVerbs={specialVerbs} key={`${session.id}:${session.cards[0]?.item_id ?? "complete"}`} session={session} setSession={setSession} leave={leave} />;
-  if (decks.loading) return <PageLoading label={t('common.decksLoading')} />;
+  if (decks.loading) return <PageLoading />;
   if (!decks.data) return <PageError message={decks.error} retry={() => void decks.reload()} />;
   const requestedDeck = decks.data.find((deck) => deck.id === params.get('deck'));
   if (requestedDeck && isSpecialVerbDeck(requestedDeck) !== specialVerbs) {
     return <Navigate replace to={`${learnPath(isSpecialVerbDeck(requestedDeck))}?${params}`} />;
   }
-  if (availableDecks.length === 0) return <main className="page-wrap"><section className="empty-state panel"><Layers3 /><h2>{t(specialVerbs ? 'verbs.empty' : 'cards.noDeck')}</h2><p>{t(specialVerbs ? 'verbs.emptyHelp' : 'learn.emptyDecksText')}</p></section></main>;
+  if (availableDecks.length === 0) return <main className="page-wrap">
+    {!specialVerbs && <PageHeader title={t('nav.learn')} />}
+    <EmptyState icon={Layers} title={t(specialVerbs ? 'verbs.empty' : 'cards.noDeck')} />
+  </main>;
   return <Setup decks={availableDecks} start={start} specialVerbs={specialVerbs} />;
 }

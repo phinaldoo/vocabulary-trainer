@@ -1,26 +1,16 @@
 import { extraMetadata, metadataFields, metadataValues, type MetadataValues } from '../lib/vocabularyMetadata';
-import {
-  Archive,
-  ArrowLeft,
-  ArrowRight,
-  BookOpen,
-  Check,
-  ChevronDown,
-  FileUp,
-  Layers3,
-  Pencil,
-  Plus,
-  Save,
-  Search,
-  ShieldCheck,
-  UsersRound,
-} from 'lucide-react';
-import { ChangeEvent, FormEvent, useEffect, useState } from 'react';
+import { Archive, FileUp, Layers, Pencil, Plus } from 'lucide-react';
+import { ChangeEvent, FormEvent, useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Navigate } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import { useResource } from '../api/useResource';
 import { useAuth } from '../auth/AuthContext';
-import { PageError, PageLoading } from '../components/PageState';
+import { Field, SearchField, Select } from '../components/Controls';
+import { PageHeader, PanelHeader } from '../components/Headers';
+import { EmptyState, PageError, PageLoading } from '../components/PageState';
+import { Pagination } from '../components/Pagination';
+import { Toast } from '../components/Toast';
 import type {
   AdminUser,
   AdminUserPage,
@@ -33,6 +23,8 @@ import type {
   Section,
 } from '../types';
 import { useI18n } from '../i18n';
+import type { MessageKey } from '../i18n/messages';
+import { initials } from '../lib/initials';
 
 type DeckForm = {
   slug: string;
@@ -98,7 +90,7 @@ function deckPayload(form: DeckForm, includeSlug: boolean) {
 
 export function AdminPage() {
   const { user } = useAuth();
-  const { date, number, t } = useI18n();
+  const { date, language, number, t } = useI18n();
   const decks = useResource(() => api<Deck[]>('/admin/decks'));
   const [userPage, setUserPage] = useState(1);
   const [userQuery, setUserQuery] = useState('');
@@ -110,6 +102,7 @@ export function AdminPage() {
   );
   const [selectedDeckId, setSelectedDeckId] = useState('');
   const [deckForm, setDeckForm] = useState<DeckForm>(emptyDeck);
+  const [newDeckForm, setNewDeckForm] = useState<DeckForm>(emptyDeck);
   const [showCreateDeck, setShowCreateDeck] = useState(false);
   const [sectionEdit, setSectionEdit] = useState<Section | null>(null);
   const [sectionFormOpen, setSectionFormOpen] = useState(false);
@@ -161,7 +154,7 @@ export function AdminPage() {
   }, [selectedDeck]);
 
   if (user?.role !== 'admin') return <Navigate to="/" replace />;
-  if (decks.loading) return <PageLoading label={t('admin.loading')} />;
+  if (decks.loading && !decks.data) return <PageLoading />;
   if (!decks.data) return <PageError message={decks.error} retry={() => void decks.reload()} />;
 
   function showMessage(message: string) {
@@ -191,7 +184,7 @@ export function AdminPage() {
   async function createDeck(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError('');
     try {
-      const created = await api<Deck>('/admin/decks', { method: 'POST', body: JSON.stringify(deckPayload(deckForm, true)) });
+      const created = await api<Deck>('/admin/decks', { method: 'POST', body: JSON.stringify(deckPayload(newDeckForm, true)) });
       setShowCreateDeck(false); setSelectedDeckId(created.id); await decks.reload(); showMessage(t('admin.deckCreated'));
     } catch (caught) { handleError(caught, t('admin.deckCreateError')); }
     finally { setBusy(false); }
@@ -312,57 +305,194 @@ export function AdminPage() {
   }
 
   return <main className="page-wrap admin-page">
-    <header className="page-header horizontal"><div><p className="section-kicker">{t('admin.kicker')}</p><h1>{t('admin.title')}</h1><p>{t('admin.intro')}</p></div><button className="button primary" onClick={() => { setDeckForm(emptyDeck); setShowCreateDeck(true); }}><Plus /> {t('admin.newDeck')}</button></header>
-    {notice && <p className="admin-notice"><Check /> {notice}</p>}
-    {error && <p className="form-error" role="alert">{error}</p>}
+    <PageHeader title={t('admin.title')}>
+      <button type="button" className="button primary" onClick={() => { setNewDeckForm(emptyDeck); setShowCreateDeck(true); }}><Plus /> {t('admin.newDeck')}</button>
+    </PageHeader>
+    <Toast notice={notice} error={error} onDismissError={() => setError('')} />
 
-    <section className="panel admin-editor admin-users">
-      <header><div><h2>{t('admin.users')}</h2><p>{t('admin.usersText')}</p></div>{users.data && <span className="admin-total"><UsersRound /> {number(users.data.total)}</span>}</header>
-      <label className="search-field"><Search /><input value={userQuery} onChange={(event) => { setUserQuery(event.target.value); setUserPage(1); }} placeholder={t('admin.searchUsers')} /></label>
-      {users.loading ? <PageLoading /> : !users.data ? <PageError message={users.error} retry={() => void users.reload()} /> : users.data.items.length === 0 ? <p className="admin-users-empty">{t('admin.noUsers')}</p> : <div className="admin-user-list">
-        {users.data.items.map((account) => {
-          const isAdmin = account.role === 'admin' || promotedUserIds[account.id];
-          return <article key={account.id}>
-            <div className="admin-user-identity"><span className="admin-user-icon"><UsersRound /></span><div><strong>{account.display_name}{account.id === user.id && <em>{t('admin.you')}</em>}</strong><small>{account.email} · {t('admin.joined', { date: date(account.created_at) })}</small></div></div>
-            <div className="admin-user-actions"><span className={`user-role ${isAdmin ? 'admin' : 'user'}`}>{isAdmin ? t('settings.roleAdmin') : t('settings.roleLearner')}</span>{!isAdmin && <button className="button secondary small" disabled={promotingUserId !== null} aria-label={t('admin.promoteUser', { name: account.display_name })} onClick={() => void promoteUser(account)}><ShieldCheck /> {t('admin.promote')}</button>}</div>
-          </article>;
-        })}
-      </div>}
-      {users.data && users.data.pages > 1 && <nav className="pagination"><button disabled={userPage <= 1} onClick={() => setUserPage((value) => value - 1)}><ArrowLeft /> {t('common.back')}</button><span>{t('common.pageOf', { page: number(users.data.page), pages: number(users.data.pages) })}</span><button disabled={userPage >= users.data.pages} onClick={() => setUserPage((value) => value + 1)}>{t('common.next')} <ArrowRight /></button></nav>}
-    </section>
+    {showCreateDeck && <section className="panel panel-body">
+      <PanelHeader title={t('admin.newDeck')} />
+      <EditorForm onSubmit={createDeck}>
+        <DeckFields form={newDeckForm} setForm={setNewDeckForm} includeSlug />
+        <div className="actions end">
+          <button type="button" className="button secondary" onClick={() => setShowCreateDeck(false)}>{t('common.cancel')}</button>
+          <button className="button primary" disabled={busy}>{t('admin.createDeck')}</button>
+        </div>
+      </EditorForm>
+    </section>}
 
-    {showCreateDeck && <section className="panel admin-editor admin-create-deck"><header><div><h2>{t('admin.newDeck')}</h2><p>{t('admin.newDeckText')}</p></div></header><form onSubmit={createDeck}><DeckFields form={deckForm} setForm={setDeckForm} includeSlug /><div className="admin-actions"><button type="button" className="button secondary" onClick={() => setShowCreateDeck(false)}>{t('common.cancel')}</button><button className="button primary" disabled={busy}><Plus /> {t('admin.createDeck')}</button></div></form></section>}
-
-    <section className="admin-layout">
-      <aside className="panel admin-deck-list"><header><h2>{t('admin.decks')}</h2><span>{number(decks.data.length)}</span></header>{decks.data.map((deck) => <button key={deck.id} className={selectedDeck?.id === deck.id ? 'selected' : ''} onClick={() => { setSelectedDeckId(deck.id); setCardPage(1); }}><span><strong>{deck.title}</strong><small>{deck.front_label} → {deck.back_label}</small></span><em className={`deck-status ${deck.status}`}>{t(deck.status === 'published' ? 'admin.statusPublished' : deck.status === 'draft' ? 'admin.statusDraft' : 'admin.statusArchived')}</em></button>)}</aside>
+    <div className={decks.data.length ? 'admin-layout' : undefined}>
+      {decks.data.length > 0 && <aside className="panel admin-deck-list">
+        <header><h2>{t('admin.decks')}</h2><span>{number(decks.data.length)}</span></header>
+        {decks.data.map((deck) => <button type="button" key={deck.id} className={selectedDeck?.id === deck.id ? 'selected' : undefined} aria-pressed={selectedDeck?.id === deck.id} onClick={() => { setSelectedDeckId(deck.id); setCardPage(1); }}>
+          <span><strong>{deck.title}</strong><small>{deck.front_label} → {deck.back_label}</small></span>
+          {deck.status !== 'published' && <span className="badge quiet">{t(deck.status === 'draft' ? 'admin.statusDraft' : 'admin.statusArchived')}</span>}
+        </button>)}
+      </aside>}
 
       <div className="admin-workspace">
-        {!selectedDeck ? <section className="empty-state panel"><Layers3 /><h2>{t('admin.firstDeck')}</h2><p>{t('admin.firstDeckText')}</p></section> : <>
-          <section className="panel admin-editor"><header><div><h2>{selectedDeck.title}</h2><p>{t('admin.versionCards', { version: number(selectedDeck.version), count: number(selectedDeck.card_count) })}</p></div><div className="status-actions">{selectedDeck.status !== 'published' && <button className="button primary" disabled={busy} onClick={() => void setStatus('published')}>{t('admin.publish')}</button>}{selectedDeck.status === 'published' && <button className="button secondary" disabled={busy} onClick={() => void setStatus('draft')}>{t('admin.makeDraft')}</button>}<button className="button secondary" disabled={busy} onClick={() => void setStatus('archived')}><Archive /> {t('admin.archive')}</button></div></header><form onSubmit={saveDeck}><DeckFields form={deckForm} setForm={setDeckForm} /><button className="button primary" disabled={busy}><Save /> {t('admin.saveDeck')}</button></form></section>
-
-          <section className="panel admin-editor"><header><div><h2>{t('admin.sections')}</h2><p>{t('admin.sectionsText')}</p></div><button className="button secondary" onClick={() => editSection()}><Plus /> {t('admin.section')}</button></header><div className="admin-section-list">{sections.data?.map((section) => <button key={section.id} onClick={() => editSection(section)}><span><strong>{section.title}</strong><small>{section.stable_key} · {t(section.total === 1 ? 'common.cardsOne' : 'common.cardsMany', { count: number(section.total) })}</small></span><Pencil /></button>)}</div>{sectionFormOpen && <form className="inline-admin-form" onSubmit={saveSection}><label><span>{t('admin.id')}</span><input value={sectionKey} disabled={Boolean(sectionEdit)} onChange={(event) => setSectionKey(event.target.value)} required pattern="[A-Za-z0-9][A-Za-z0-9._:-]*" /></label><label><span>{t('admin.titleField')}</span><input value={sectionTitle} onChange={(event) => setSectionTitle(event.target.value)} required /></label><label><span>{t('admin.order')}</span><input type="number" min={1} value={sectionOrder} onChange={(event) => setSectionOrder(Number(event.target.value))} required /></label><button className="button primary" disabled={busy}><Save /> {t('common.save')}</button></form>}</section>
-
-          <section className="panel admin-editor"><header><div><h2>{t('cards.title')}</h2><p>{t('admin.entriesText', { count: number(cards.data?.total ?? 0) })}</p></div><button className="button primary" onClick={() => editCard()}><Plus /> {t('admin.card')}</button></header><label className="search-field"><BookOpen /><input value={cardQuery} onChange={(event) => { setCardQuery(event.target.value); setCardPage(1); }} placeholder={t('admin.searchCards')} /></label>{cardFormOpen && <CardEditor form={cardForm} setForm={setCardForm} editing={Boolean(cardEdit)} deck={selectedDeck} sections={sections.data ?? []} busy={busy} onSubmit={saveCard} onCancel={() => { setCardFormOpen(false); setCardEdit(null); }} />}
-            {cards.loading ? <PageLoading label={t('common.cardsLoading')} /> : <div className="admin-card-list">{cards.data?.items.map((card) => <article key={card.id} className={!card.active ? 'archived' : ''}><button onClick={() => editCard(card)}><span lang={selectedDeck.front_language}>{card.front_text}</span><small lang={selectedDeck.back_language}>{card.back_text}</small><em>{card.section_title ?? t('common.noSection')}{!card.active ? ` · ${t('common.archived')}` : ''}</em></button>{card.active && <button className="icon-button" aria-label={t('admin.archiveCard', { card: card.front_text })} onClick={() => void archiveCard(card)}><Archive /></button>}</article>)}</div>}
-            {cards.data && cards.data.pages > 1 && <nav className="pagination"><button disabled={cardPage <= 1} onClick={() => setCardPage((value) => value - 1)}><ArrowLeft /> {t('common.back')}</button><span>{t('common.pageOf', { page: number(cards.data.page), pages: number(cards.data.pages) })}</span><button disabled={cardPage >= cards.data.pages} onClick={() => setCardPage((value) => value + 1)}>{t('common.next')} <ArrowRight /></button></nav>}
+        {!selectedDeck ? <EmptyState icon={Layers} title={t('admin.firstDeck')} /> : <>
+          <section className="panel panel-body">
+            <PanelHeader stacks title={selectedDeck.title} text={t('admin.versionCards', { version: number(selectedDeck.version), count: number(selectedDeck.card_count) })}>
+              <div className="actions">
+                {selectedDeck.status === 'published'
+                  ? <button type="button" className="button secondary" disabled={busy} onClick={() => void setStatus('draft')}>{t('admin.makeDraft')}</button>
+                  : <button type="button" className="button primary" disabled={busy} onClick={() => void setStatus('published')}>{t('admin.publish')}</button>}
+                <button type="button" className="button secondary" disabled={busy} onClick={() => void setStatus('archived')}>{t('admin.archive')}</button>
+              </div>
+            </PanelHeader>
+            <form className="admin-form" onSubmit={saveDeck}>
+              <DeckFields form={deckForm} setForm={setDeckForm} />
+              <button className="button primary" disabled={busy}>{t('admin.saveDeck')}</button>
+            </form>
           </section>
 
+          <section className="panel panel-body">
+            <PanelHeader title={t('admin.sections')}>
+              <button type="button" className="button secondary" onClick={() => editSection()}><Plus /> {t('admin.section')}</button>
+            </PanelHeader>
+            <div className="section-buttons">{sections.data?.map((section) => <button type="button" key={section.id} onClick={() => editSection(section)}>
+              <span><strong>{section.title}</strong><small>{section.stable_key} · {t(section.total === 1 ? 'common.cardsOne' : 'common.cardsMany', { count: number(section.total) })}</small></span>
+              <Pencil aria-hidden="true" />
+            </button>)}</div>
+            {sectionFormOpen && <EditorForm key={sectionEdit?.id ?? 'new'} className="admin-subform section-form" onSubmit={saveSection}>
+              <Field label={t('admin.id')}><input value={sectionKey} disabled={Boolean(sectionEdit)} onChange={(event) => setSectionKey(event.target.value)} required pattern="[A-Za-z0-9][A-Za-z0-9._:-]*" /></Field>
+              <Field label={t('admin.titleField')}><input value={sectionTitle} onChange={(event) => setSectionTitle(event.target.value)} required /></Field>
+              <Field label={t('admin.order')}><input type="number" min={1} value={sectionOrder} onChange={(event) => setSectionOrder(Number(event.target.value))} required /></Field>
+              <div className="actions">
+                <button type="button" className="button secondary" onClick={() => setSectionFormOpen(false)}>{t('common.cancel')}</button>
+                <button className="button primary" disabled={busy}>{t('common.save')}</button>
+              </div>
+            </EditorForm>}
+          </section>
+
+          <section className="panel panel-body admin-cards">
+            <PanelHeader title={t('nav.cardsShort')} text={cards.data && t(cards.data.total === 1 ? 'common.cardsOne' : 'common.cardsMany', { count: number(cards.data.total) })}>
+              <button type="button" className="button secondary" onClick={() => editCard()}><Plus /> {t('admin.card')}</button>
+            </PanelHeader>
+            {cardFormOpen && <CardEditor key={cardEdit?.id ?? 'new'} form={cardForm} setForm={setCardForm} editing={Boolean(cardEdit)} deck={selectedDeck} sections={sections.data ?? []} busy={busy} onSubmit={saveCard} onCancel={() => { setCardFormOpen(false); setCardEdit(null); }} />}
+            <SearchField label={t('admin.searchCards')} value={cardQuery} onChange={(value) => { setCardQuery(value); setCardPage(1); }} />
+            {cards.error ? <PageError message={cards.error} retry={cards.reload} /> : !cards.data ? <PageLoading /> : <>
+              <div className="admin-rows catalog-results" aria-busy={cards.loading}>{cards.data.items.map((card) => <div key={card.id} className={card.active ? 'admin-row' : 'admin-row archived'}>
+                <button type="button" onClick={() => editCard(card)}>
+                  <span className="word" lang={selectedDeck.front_language}>{card.front_text}</span>
+                  <small lang={selectedDeck.back_language}>{card.back_text}</small>
+                  <em>{card.section_title}{!card.active && ` · ${t('common.archived')}`}</em>
+                </button>
+                {card.active && <button type="button" className="icon-button plain" disabled={busy} aria-label={t('admin.archiveCard', { card: card.front_text })} onClick={() => void archiveCard(card)}><Archive /></button>}
+              </div>)}</div>
+              <Pagination page={cardPage} pages={cards.data.pages} disabled={cards.loading} onChange={setCardPage} />
+            </>}
+          </section>
         </>}
 
-        <section className="panel admin-editor"><header><div><h2>{t('admin.importTitle')}</h2><p>{t('admin.importText')}</p></div><FileUp /></header><form className="import-form" onSubmit={importDeck}><label className="file-field"><span>{t('admin.jsonFile')}</span><input type="file" accept="application/json,.json" onChange={(event) => void loadImportFile(event.target.files?.[0])} /></label><label><span>{t('admin.manifestPreview')}</span><textarea rows={9} value={importText} onChange={(event) => setImportText(event.target.value)} placeholder='{"schemaVersion":1,"id":"..."}' /></label><button className="button primary" disabled={busy || !importText.trim()}><FileUp /> {t('admin.validateImport')}</button></form></section>
+        <section className="panel panel-body">
+          <PanelHeader title={t('admin.importTitle')} />
+          <form className="admin-form" onSubmit={importDeck}>
+            <Field label={t('admin.jsonFile')}><input type="file" accept="application/json,.json" onChange={(event) => void loadImportFile(event.target.files?.[0])} /></Field>
+            <Field label={t('admin.manifestPreview')}><textarea className="code" rows={9} spellCheck={false} value={importText} onChange={(event) => setImportText(event.target.value)} placeholder='{"schemaVersion":1,"id":"..."}' /></Field>
+            <button className="button primary" disabled={busy || !importText.trim()}><FileUp /> {t('admin.validateImport')}</button>
+          </form>
+        </section>
+
+        <section className="panel panel-body admin-users">
+          <PanelHeader title={t('admin.users')}>{users.data && <span className="badge quiet">{number(users.data.total)}</span>}</PanelHeader>
+          <SearchField label={t('admin.searchUsers')} value={userQuery} onChange={(value) => { setUserQuery(value); setUserPage(1); }} />
+          {users.error ? <PageError message={users.error} retry={users.reload} /> : !users.data ? <PageLoading /> : users.data.items.length === 0 ? <p>{t('admin.noUsers')}</p> : <>
+            <div className="admin-rows catalog-results" aria-busy={users.loading}>{users.data.items.map((account) => {
+              const isAdmin = account.role === 'admin' || promotedUserIds[account.id];
+              return <div key={account.id} className="admin-row user">
+                <div className="admin-user">
+                  <span className="avatar" aria-hidden="true">{initials(account.display_name, language)}</span>
+                  <div>
+                    <strong>{account.display_name}{account.id === user.id && <em>{t('admin.you')}</em>}</strong>
+                    <small>{account.email} · {t('admin.joined', { date: date(account.created_at) })}</small>
+                  </div>
+                </div>
+                <div className="actions">
+                  {isAdmin ? <span className="badge">{t('settings.roleAdmin')}</span>
+                    : <button type="button" className="button secondary" disabled={promotingUserId !== null} aria-label={t('admin.promoteUser', { name: account.display_name })} onClick={() => void promoteUser(account)}>{t('admin.promote')}</button>}
+                </div>
+              </div>;
+            })}</div>
+            <Pagination page={userPage} pages={users.data.pages} disabled={users.loading} onChange={setUserPage} />
+          </>}
+        </section>
       </div>
-    </section>
+    </div>
   </main>;
 }
+
+/** Forms open away from the control that was used, so move the focus there. */
+function EditorForm({ className = 'admin-form', onSubmit, children }: { className?: string; onSubmit(event: FormEvent<HTMLFormElement>): void; children: ReactNode }) {
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => form.current?.querySelector<HTMLElement>('input:enabled, textarea:enabled')?.focus(), []);
+  return <form ref={form} className={className} onSubmit={onSubmit}>{children}</form>;
+}
+
+const matcherOptions: Array<{ value: MatcherProfile; label: MessageKey }> = [
+  { value: 'generic-v1', label: 'admin.matcherGeneric' },
+  { value: 'german-v1', label: 'admin.matcherGerman' },
+  { value: 'latin-v1', label: 'admin.matcherLatin' },
+  { value: 'latin-principal-parts-v1', label: 'verbs.matcher' },
+];
 
 function DeckFields({ form, setForm, includeSlug = false }: { form: DeckForm; setForm(value: DeckForm): void; includeSlug?: boolean }) {
   const { t } = useI18n();
   const field = (name: keyof DeckForm) => ({ value: form[name], onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setForm({ ...form, [name]: event.target.value }) });
-  return <div className="admin-form-grid">{includeSlug && <label><span>{t('admin.deckId')}</span><input {...field('slug')} placeholder="english-german" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" /></label>}<label><span>{t('admin.titleField')}</span><input {...field('title')} required /></label><label className="wide"><span>{t('admin.description')}</span><textarea {...field('description')} rows={2} /></label><label><span>{t('admin.frontLabel')}</span><input {...field('front_label')} placeholder="English" required /></label><label><span>{t('admin.backLabel')}</span><input {...field('back_label')} placeholder="German" required /></label><label><span>{t('admin.frontLanguage')}</span><input {...field('front_language')} placeholder="en" required /></label><label><span>{t('admin.backLanguage')}</span><input {...field('back_language')} placeholder="de" required /></label><label><span>{t('admin.frontMatcher')}</span><div className="select-wrap"><select {...field('front_matcher')}><option value="generic-v1">{t('admin.matcherGeneric')}</option><option value="german-v1">{t('admin.matcherGerman')}</option><option value="latin-v1">{t('admin.matcherLatin')}</option><option value="latin-principal-parts-v1">{t('verbs.matcher')}</option></select><ChevronDown /></div></label><label><span>{t('admin.backMatcher')}</span><div className="select-wrap"><select {...field('back_matcher')}><option value="generic-v1">{t('admin.matcherGeneric')}</option><option value="german-v1">{t('admin.matcherGerman')}</option><option value="latin-v1">{t('admin.matcherLatin')}</option><option value="latin-principal-parts-v1">{t('verbs.matcher')}</option></select><ChevronDown /></div></label><label><span>{t('admin.contentLicense')}</span><input {...field('license')} placeholder="CC0-1.0" /></label><label><span>{t('admin.attribution')}</span><input {...field('attribution')} /></label></div>;
+  const matchers = matcherOptions.map(({ value, label }) => <option key={value} value={value}>{t(label)}</option>);
+  return <div className="field-grid">
+    {includeSlug && <Field label={t('admin.deckId')}><input {...field('slug')} placeholder="english-german" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" /></Field>}
+    <Field label={t('admin.titleField')} className={includeSlug ? undefined : 'wide'}><input {...field('title')} required /></Field>
+    <Field label={t('admin.description')} className="wide"><textarea {...field('description')} rows={2} /></Field>
+    <Field label={t('admin.frontLabel')}><input {...field('front_label')} placeholder="English" required /></Field>
+    <Field label={t('admin.backLabel')}><input {...field('back_label')} placeholder="German" required /></Field>
+    <Field label={t('admin.frontLanguage')}><input {...field('front_language')} placeholder="en" required /></Field>
+    <Field label={t('admin.backLanguage')}><input {...field('back_language')} placeholder="de" required /></Field>
+    <Field label={t('admin.frontMatcher')}><Select {...field('front_matcher')}>{matchers}</Select></Field>
+    <Field label={t('admin.backMatcher')}><Select {...field('back_matcher')}>{matchers}</Select></Field>
+    <Field label={t('admin.contentLicense')}><input {...field('license')} placeholder="CC0-1.0" /></Field>
+    <Field label={t('admin.attribution')}><input {...field('attribution')} /></Field>
+  </div>;
 }
 
-function CardEditor({ form, setForm, editing, deck, sections, busy, onSubmit, onCancel }: { form: CardForm; setForm(value: CardForm): void; editing: boolean; deck: Deck; sections: Section[]; busy: boolean; onSubmit(event: FormEvent<HTMLFormElement>): void; onCancel(): void }) {
+type CardEditorProps = {
+  form: CardForm;
+  setForm(value: CardForm): void;
+  editing: boolean;
+  deck: Deck;
+  sections: Section[];
+  busy: boolean;
+  onSubmit(event: FormEvent<HTMLFormElement>): void;
+  onCancel(): void;
+};
+
+function CardEditor({ form, setForm, editing, deck, sections, busy, onSubmit, onCancel }: CardEditorProps) {
   const { t } = useI18n();
   const field = (name: keyof CardForm) => ({ value: String(form[name]), onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setForm({ ...form, [name]: event.target.value }) });
-  return <form className="card-editor" onSubmit={onSubmit}><div className="admin-form-grid"><label><span>{t('admin.stableCardId')}</span><input {...field('stable_key')} disabled={editing} required pattern="[A-Za-z0-9][A-Za-z0-9._:-]*" /></label><label><span>{t('admin.section')}</span><div className="select-wrap"><select {...field('section_id')}><option value="">{t('common.noSection')}</option>{sections.map((section) => <option value={section.id} key={section.id}>{section.title}</option>)}</select><ChevronDown /></div></label><label><span>{t('admin.order')}</span><input type="number" min={1} value={form.sort_order} onChange={(event) => setForm({ ...form, sort_order: Number(event.target.value) })} required /></label><label className="wide"><span>{deck.front_label}</span><textarea {...field('front_text')} rows={2} required /></label><label className="wide"><span>{deck.back_label}</span><textarea {...field('back_text')} rows={2} required /></label><label><span>{t('admin.additionalAnswers', { side: deck.front_label })}</span><textarea {...field('front_answers')} rows={4} placeholder={t('admin.oneAlternativeLine')} /></label><label><span>{t('admin.additionalAnswers', { side: deck.back_label })}</span><textarea {...field('back_answers')} rows={4} placeholder={t('admin.oneAlternativeLine')} /></label>{metadataFields.map(({ key, label }) => <label key={key}><span>{t(label)}</span><textarea rows={key.startsWith('additional') ? 3 : 1} maxLength={2000} value={form.details[key]} onChange={(event) => setForm({ ...form, details: { ...form.details, [key]: event.target.value } })} /></label>)}<label className="wide"><span>{t('metadata.extra')}</span><textarea {...field('metadata')} rows={5} spellCheck={false} /></label>{editing && <label className="checkbox-field"><input type="checkbox" checked={form.active} onChange={(event) => setForm({ ...form, active: event.target.checked })} /><span>{t('admin.cardActive')}</span></label>}</div><div className="admin-actions"><button type="button" className="button secondary" onClick={onCancel}>{t('common.cancel')}</button><button className="button primary" disabled={busy}><Save /> {t('admin.saveCard')}</button></div></form>;
+  return <EditorForm className="admin-form admin-subform" onSubmit={onSubmit}>
+    <div className="field-grid">
+      <Field label={t('admin.stableCardId')} className="wide"><input {...field('stable_key')} disabled={editing} required pattern="[A-Za-z0-9][A-Za-z0-9._:-]*" /></Field>
+      <Field label={t('admin.section')}>
+        <Select {...field('section_id')}>
+          <option value="">{t('common.noSection')}</option>
+          {sections.map((section) => <option value={section.id} key={section.id}>{section.title}</option>)}
+        </Select>
+      </Field>
+      <Field label={t('admin.order')}><input type="number" min={1} value={form.sort_order} onChange={(event) => setForm({ ...form, sort_order: Number(event.target.value) })} required /></Field>
+      <Field label={deck.front_label}><textarea {...field('front_text')} rows={2} required /></Field>
+      <Field label={deck.back_label}><textarea {...field('back_text')} rows={2} required /></Field>
+      <Field label={t('admin.additionalAnswers', { side: deck.front_label })}><textarea {...field('front_answers')} rows={3} placeholder={t('admin.oneAlternativeLine')} /></Field>
+      <Field label={t('admin.additionalAnswers', { side: deck.back_label })}><textarea {...field('back_answers')} rows={3} placeholder={t('admin.oneAlternativeLine')} /></Field>
+      {metadataFields.map(({ key, label }) => <Field key={key} label={t(label)}>
+        <textarea rows={key.startsWith('additional') ? 3 : 1} maxLength={2000} value={form.details[key]} onChange={(event) => setForm({ ...form, details: { ...form.details, [key]: event.target.value } })} />
+      </Field>)}
+      <Field label={t('metadata.extra')} className="wide"><textarea className="code" {...field('metadata')} rows={4} spellCheck={false} /></Field>
+      {editing && <label className="checkbox-field wide"><input type="checkbox" checked={form.active} onChange={(event) => setForm({ ...form, active: event.target.checked })} /><span>{t('admin.cardActive')}</span></label>}
+    </div>
+    <div className="actions end">
+      <button type="button" className="button secondary" onClick={onCancel}>{t('common.cancel')}</button>
+      <button className="button primary" disabled={busy}>{t('admin.saveCard')}</button>
+    </div>
+  </EditorForm>;
 }

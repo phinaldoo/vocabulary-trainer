@@ -1,0 +1,64 @@
+.brand { display: inline-flex; align-items: center; gap: 9px; min-height: var(--control); font-size: var(--text-md); font-weight: 650; letter-spacing: -.02em; white-space: nowrap; }
+.brand-mark { display: block; width: 32px; height: 32px; flex: none; }
+
+.skip-link { position: fixed; left: 16px; top: 12px; z-index: 120; border-radius: var(--radius-sm); padding: 12px 18px; background: var(--primary); color: var(--on-primary); font-weight: 600; transform: translateY(-200%); }
+.skip-link:focus { transform: none; }
+
+/* Desktop sidebar */
+.sidebar { position: fixed; inset: 0 auto 0 0; z-index: 30; display: flex; flex-direction: column; width: var(--sidebar); overflow-y: auto; border-right: 1px solid var(--border); padding: 24px 14px 16px; background: var(--surface); }
+.sidebar > .brand { padding-inline: 12px; }
+.side-nav { display: grid; gap: 4px; margin-block: 32px 24px; }
+.side-nav a { display: flex; align-items: center; gap: 12px; min-height: var(--control); border-radius: var(--radius-sm); padding: 6px 12px; color: var(--muted); font-size: var(--text-md); font-weight: 500; line-height: 1.25; transition: background 120ms ease, color 120ms ease; }
+.side-nav a:hover { background: var(--surface-soft); color: var(--ink); }
+.side-nav a.active { background: var(--primary-soft); color: var(--ink); font-weight: 600; }
+.side-nav svg { width: 18px; height: 18px; }
+.account-nav { margin-top: auto; border-top: 1px solid var(--border); padding-top: 12px; }
+.account-link { display: flex; align-items: center; gap: 10px; min-height: 56px; border-radius: var(--radius-sm); padding: 8px 12px; }
+.account-link:hover, .account-link.active { background: var(--surface-soft); }
+.account-link > svg { width: 15px; height: 15px; color: var(--muted); }
+.avatar { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 50%; background: var(--ink); color: var(--surface); font-size: var(--text-xs); font-weight: 600; }
+.account-copy { min-width: 0; flex: 1; line-height: 1.35; }
+.account-copy strong, .account-copy small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-copy strong { font-size: var(--text-sm); font-weight: 600; }
+.account-copy small { color: var(--muted); font-size: var(--text-xs); }
+.logout-button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 40px; border: 0; border-radius: var(--radius-sm); padding: 0 12px; background: transparent; color: var(--muted); font-size: var(--text-sm); font-weight: 500; text-align: left; }
+.logout-button:hover { background: var(--surface-soft); color: var(--ink); }
+.logout-button svg { width: 18px; height: 18px; }
+
+/* Pages */
+.app-content { min-height: 100svh; padding: var(--mobile-header) 0 var(--mobile-nav) var(--sidebar); }
+.app-content:focus { outline: none; }
+.page-wrap { display: flex; flex-direction: column; gap: var(--gap); width: min(100%, var(--page)); margin-inline: auto; padding: 44px var(--page-gutter) 72px; }
+/* Special verbs keep their title and tabs while their pages change below. */
+.section-header { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; width: min(100%, var(--page)); margin-inline: auto; padding: 44px var(--page-gutter) 0; }
+.section-header + :is(.page-wrap, .page-state) { padding-top: 28px; }
+
+.mobile-header, .bottom-nav { display: none; }
+
+/* Practice fills the screen; its own header leads back. */
+.app-frame:has(.study-shell) :is(.skip-link, .sidebar, .mobile-header, .bottom-nav, .section-header) { display: none; }
+.app-frame:has(.study-shell) .app-content { padding: 0; }
+
+@media (max-width: 800px) {
+  .sidebar { display: none; }
+  .app-content { padding-left: 0; }
+  .page-wrap { padding-block: 24px 40px; }
+  .section-header { padding-top: 24px; }
+  .section-header + :is(.page-wrap, .page-state) { padding-top: 20px; }
+
+  .mobile-header { position: fixed; inset: 0 0 auto; z-index: 40; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: var(--mobile-header); border-bottom: 1px solid var(--border); padding-inline: 18px 13px; background: var(--navigation-bg); backdrop-filter: blur(14px); }
+  .mobile-header .brand-mark { width: 30px; height: 30px; }
+  .mobile-actions { display: flex; align-items: center; gap: 2px; }
+  .mobile-actions a { display: grid; place-items: center; width: var(--control); height: var(--control); border-radius: 50%; color: var(--muted); }
+  .mobile-actions a.active { color: var(--ink); }
+  .mobile-actions a.active .avatar { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--ink); }
+  .mobile-actions > a > svg { width: 20px; height: 20px; }
+
+  .bottom-nav { position: fixed; inset: auto 0 0; z-index: 40; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); height: var(--mobile-nav); border-top: 1px solid var(--border); padding: 4px 4px env(safe-area-inset-bottom); background: var(--navigation-bg); backdrop-filter: blur(14px); }
+  .bottom-nav a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; border-radius: var(--radius-sm); color: var(--muted); font-size: clamp(.6875rem, 3.1vw, .75rem); font-weight: 550; line-height: 1.3; text-align: center; }
+  .bottom-nav a > svg { width: 48px; height: 28px; border-radius: 999px; padding: 4px 14px; transition: background 120ms ease; }
+  .bottom-nav a.active { color: var(--ink); font-weight: 650; }
+  .bottom-nav a.active > svg { background: var(--primary-soft); }
+  .bottom-nav a:focus-visible { outline-offset: -3px; }
+  .bottom-nav span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}

@@ -1,9 +1,9 @@
-import { ChevronDown } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { useI18n } from '../i18n';
 import type { Deck } from '../types';
+import { Select } from './Controls';
 
 type Props = {
   decks: Deck[];
@@ -44,16 +44,13 @@ export function DeckSelect({ decks, value, onChange, label, showLanguages, disab
     }
   }
 
-  return <div>
-    <div className="select-wrap">
-      <select aria-label={label ?? t('common.deck')} value={saving || value} disabled={disabled || Boolean(saving)}
-        onChange={event => void choose(event.target.value)}>
-        {decks.map(deck => <option key={deck.id} value={deck.id}>
-          {deck.title}{showLanguages && ` · ${deck.front_label} → ${deck.back_label}`}
-        </option>)}
-      </select>
-      <ChevronDown aria-hidden="true" />
-    </div>
-    {error && <span className="form-error" role="alert">{error}</span>}
+  return <div className="field">
+    <Select aria-label={label ?? t('common.deck')} value={saving || value} disabled={disabled || Boolean(saving)}
+      onChange={event => void choose(event.target.value)}>
+      {decks.map(deck => <option key={deck.id} value={deck.id}>
+        {deck.title}{showLanguages && ` · ${deck.front_label} → ${deck.back_label}`}
+      </option>)}
+    </Select>
+    {error && <p className="field-hint" role="alert">{error}</p>}
   </div>;
 }

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LearnPage } from './LearnPage';
+import { ApiError } from '../api/client';
 import { I18nProvider } from '../i18n';
 
 const mockApi = vi.hoisted(() => vi.fn());
@@ -171,7 +172,7 @@ describe('Lernmodus', () => {
     const { container } = render(<I18nProvider><MemoryRouter initialEntries={['/lernen?session=session-1']}><LearnPage /></MemoryRouter></I18nProvider>);
     await user.type(await screen.findByRole('textbox', { name: 'Your answer' }), answer);
     await user.click(screen.getByRole('button', { name: 'Check' }));
-    await screen.findByText(/The answer is:/);
+    await screen.findByRole('button', { name: /Next card/ });
     const displayedSolution = container.querySelector('.answer-result-copy span[lang]');
     expect(displayedSolution?.textContent).toBe(solution);
     expect(Array.from(displayedSolution!.querySelectorAll('b'), (element) => element.textContent)).toEqual(bold);
@@ -191,6 +192,53 @@ describe('Lernmodus', () => {
     expect(await screen.findByRole('combobox', { name: 'Card selection' })).toHaveValue('mistakes');
     expect(screen.getByRole('combobox', { name: 'Filter by learning progress' })).toHaveValue(filter);
     expect(screen.getByRole('button', { name: /Generated samples/ })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('starts right away with the saved settings when linked from the dashboard', async () => {
+    mockPreference.sections = ['section-49', 'removed-section'];
+    mockPreference.selection = 'adaptive';
+    render(<StrictMode><I18nProvider><MemoryRouter initialEntries={['/lernen?start=1']}><LearnPage /></MemoryRouter></I18nProvider></StrictMode>);
+    expect(await screen.findByRole('heading', { name: 'nuvexa-47' })).toBeInTheDocument();
+    const calls = mockApi.mock.calls.filter(([path]) => path === '/study-sessions');
+    expect(calls).toHaveLength(1);
+    expect(JSON.parse(String(calls[0]![1]?.body))).toMatchObject({
+      deck_id: 'deck-1', section_ids: ['section-49'], input_mode: 'typing', selection_mode: 'adaptive', limit: 12,
+    });
+  });
+
+  it('falls back to the session settings when the direct start fails', async () => {
+    const original = mockApi.getMockImplementation()!;
+    mockApi.mockImplementation((path: string, options?: RequestInit) => path === '/study-sessions'
+      ? Promise.reject(new ApiError('No cards here', 404)) : original(path, options));
+    render(<I18nProvider><MemoryRouter initialEntries={['/lernen?start=1']}><LearnPage /></MemoryRouter></I18nProvider>);
+    expect(await screen.findByRole('alert')).toHaveTextContent('No cards here');
+    expect(screen.getByRole('button', { name: 'Start learning' })).toBeEnabled();
+    expect(mockApi.mock.calls.filter(([path]) => path === '/study-sessions')).toHaveLength(1);
+  });
+
+  it.each([
+    [true, 'Good', 2],
+    [false, 'Again', 0],
+  ])('marks the rating that Next card will save (correct: %s)', async (correct, label, rating) => {
+    const original = mockApi.getMockImplementation()!;
+    mockApi.mockImplementation((path: string, options?: RequestInit) => {
+      if (path === '/study-sessions/session-1') return Promise.resolve({ ...session, input_mode: 'typing' });
+      if (path.endsWith('/check')) return Promise.resolve({ correct, solution: 'qarilo-82', match_kind: null });
+      if (path.endsWith('/reviews')) return Promise.resolve({ ok: true, reviewed: 1, correct_reviewed: Number(correct), total: 1, complete: true });
+      return original(path, options);
+    });
+    const user = userEvent.setup();
+    const { container } = render(<I18nProvider><MemoryRouter initialEntries={['/lernen?session=session-1']}><LearnPage /></MemoryRouter></I18nProvider>);
+    await user.type(await screen.findByRole('textbox'), 'my attempt{Enter}');
+    const next = await screen.findByRole('button', { name: 'Next card' });
+    expect(container.querySelector('.rating-grid .suggested')).toHaveTextContent(label);
+    expect(Boolean(screen.queryByText('my attempt'))).toBe(!correct);
+    await user.click(next);
+    const heading = await screen.findByRole('heading', { name: 'Session complete' });
+    expect(heading).toHaveFocus();
+    expect(screen.getByText(`${Number(correct)} of 1 known`)).toBeInTheDocument();
+    const call = mockApi.mock.calls.find(([path]) => path.endsWith('/reviews'));
+    expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({ response: { type: 'typing', answer: 'my attempt', rating } });
   });
 
   it('explains when there are no mistakes in the selected scope', async () => {
@@ -260,16 +308,19 @@ describe('Lernmodus', () => {
   });
 
   it('toggles multiple sections, retains hidden selections, and starts their union', async () => {
+    // Search only appears once the list is too long to scan.
+    const fillers = Array.from({ length: 7 }, (_, index) => ({ ...section, id: `filler-${index}`, title: `Filler ${index}` }));
     const original = mockApi.getMockImplementation()!;
     mockApi.mockImplementation((path: string, options?: RequestInit) => path === '/sections?deck_id=deck-1'
-      ? Promise.resolve([section, { ...section, id: 'section-50', title: 'More samples' }])
+      ? Promise.resolve([section, { ...section, id: 'section-50', title: 'More samples' }, ...fillers])
       : original(path, options));
     const user = userEvent.setup();
     render(<I18nProvider><MemoryRouter initialEntries={['/lernen?deck=deck-1']}><LearnPage /></MemoryRouter></I18nProvider>);
     await user.click(await screen.findByRole('button', { name: /Generated samples/ }));
     await user.type(screen.getByPlaceholderText(/Search sections/), 'More');
+    expect(screen.queryByRole('button', { name: /Generated samples/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /More samples/ }));
-    await user.clear(screen.getByPlaceholderText(/Search sections/));
+    await user.click(screen.getByRole('button', { name: 'Clear search' }));
     expect(screen.getByRole('button', { name: /Generated samples/ })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: /More samples/ })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: /All sections/ })).toHaveAttribute('aria-pressed', 'false');
@@ -359,7 +410,7 @@ describe('Lernmodus', () => {
       </MemoryRouter></I18nProvider>,
     );
 
-    await screen.findByRole('heading', { name: 'What would you like to study today?' });
+    await screen.findByRole('heading', { name: 'Learn' });
     await user.click(screen.getByRole('button', { name: /Reveal the card/ }));
     await user.click(screen.getByRole('button', { name: /Start learning/ }));
 
@@ -643,7 +694,7 @@ describe('Lernmodus', () => {
     await screen.findByRole('heading', { name: 'nuvexa-47' });
     await user.click(screen.getByRole('link', { name: 'Neue Konfiguration' }));
 
-    expect(await screen.findByRole('heading', { name: 'What would you like to study today?' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Learn' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'nuvexa-47' })).not.toBeInTheDocument();
   });
 });

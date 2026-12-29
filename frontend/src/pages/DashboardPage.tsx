@@ -1,96 +1,101 @@
-import {
-  ArrowRight,
-  BookCheck,
-  BookOpen,
-  Clock3,
-  Flame,
-  MoveUpRight,
-  Sparkles,
-} from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
+import { ArrowRight, BookOpen, Check, Flame } from 'lucide-react';
+import type { CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import { useResource } from '../api/useResource';
 import { useAuth } from '../auth/AuthContext';
-import { PageError, PageLoading } from '../components/PageState';
+import { PageHeader, PanelHeader } from '../components/Headers';
+import { EmptyState, PageError, PageLoading } from '../components/PageState';
+import { Stages } from '../components/Stages';
 import type { Dashboard } from '../types';
 import { useI18n } from '../i18n';
 
-type DashboardStat = { label: string; value: number; suffix?: string; icon: LucideIcon };
-
-function greetingKey() {
-  const hour = new Date().getHours();
-  if (hour < 11) return 'dashboard.greetingMorning' as const;
-  if (hour < 18) return 'dashboard.greetingDay' as const;
-  return 'dashboard.greetingEvening' as const;
-}
+const ringLength = 2 * Math.PI * 25;
 
 export function DashboardPage() {
   const { user } = useAuth();
   const { date, number, t } = useI18n();
   const resource = useResource(() => api<Dashboard>('/dashboard'), user?.selected_deck_id ?? 'default');
-  if (resource.loading) return <PageLoading label={t('dashboard.loading')} />;
+  if (resource.loading) return <PageLoading />;
   if (!resource.data) return <PageError message={resource.error} retry={() => void resource.reload()} />;
   const data = resource.data;
-  if (!data.deck) return <main className="page-wrap dashboard-page"><header className="page-header"><p className="section-kicker">{t('dashboard.welcome')}</p><h1>{t('dashboard.noDeck')}</h1><p>{t('dashboard.noDeckText')}</p></header>{user?.role === 'admin' && <Link className="button primary" to="/admin">{t('dashboard.openAdmin')} <ArrowRight /></Link>}</main>;
   const deck = data.deck;
+  if (!deck) return <main className="page-wrap">
+    <PageHeader title={t('nav.home')} />
+    <EmptyState icon={BookOpen} title={t('cards.noDeck')}>
+      {user?.role === 'admin' && <Link className="button primary" to="/admin">{t('dashboard.openAdmin')} <ArrowRight /></Link>}
+    </EmptyState>
+  </main>;
+
+  const sectionCount = user?.selected_section_ids?.length ?? (user?.selected_section_id ? 1 : 0);
+  // The count covers due and new cards, so a saved "mistakes only" choice must not narrow it.
+  const quickStart = user?.selection_mode === 'mistakes' ? '/lernen?start=1&selection=scheduled' : '/lernen?start=1';
+  const goal = user?.daily_goal ?? 12;
+  const goalShare = Math.min(data.reviewed_today / goal, 1);
   const maximum = Math.max(...data.weekly_activity.map((day) => day.count), 1);
-  const stats: DashboardStat[] = [
-    { label: t('dashboard.learnedToday'), value: data.reviewed_today, icon: Clock3 },
-    { label: t('dashboard.startedTotal'), value: data.learned_count, suffix: t('dashboard.ofTotal', { count: number(data.total_count) }), icon: BookOpen },
-    { label: t('dashboard.mastered'), value: data.mastered_count, icon: BookCheck },
-  ];
+  const weekday = (day: string) => date(`${day}T12:00:00`, { weekday: 'short' });
 
   return (
-    <main className="page-wrap dashboard-page">
-      <header className="page-header horizontal">
-        <div><p className="section-kicker">{date(new Date(), { weekday: 'long', month: 'long', day: 'numeric' })}</p><h1>{t(greetingKey())}, {user?.display_name.split(' ')[0]}.</h1></div>
-      </header>
+    <main className="page-wrap">
+      <PageHeader title={t('nav.home')} />
 
-      <section className="dashboard-hero-grid">
-        <article className="learn-today-card">
-          <div className="paper-fan" aria-hidden="true"><i /><i /><i /></div>
-          <div className="learn-card-top"><span><Sparkles /> {t('dashboard.learnToday')}</span><small>{t(Math.max(2, Math.ceil(data.due_count / 3)) === 1 ? 'common.minutesOne' : 'common.minutesMany', { count: number(Math.max(2, Math.ceil(data.due_count / 3))) })}</small></div>
-          <h2>{data.due_count > 0 ? t(data.due_count === 1 ? 'dashboard.cardsWaitingOne' : 'dashboard.cardsWaitingMany', { count: number(data.due_count) }) : t('dashboard.doneToday')}</h2>
-          <p className="hero-deck-name"><BookOpen aria-hidden="true" />{deck.title}</p>
-          <div className="learn-card-bottom">
-            <Link className="button light" to="/lernen">{data.reviewed_today ? t('dashboard.continue') : t('dashboard.start')} <ArrowRight /></Link>
-            <Link className="button random-practice-link" to={`/lernen?deck=${deck.id}&selection=random&section=`}>{t('learn.randomPractice')} <ArrowRight /></Link>
-            {data.reviewed_today > 0 && <span>{t('dashboard.reviewedToday', { count: number(data.reviewed_today) })}</span>}
+      <div className="dashboard-grid">
+        <section className="session-card inverse">
+          <h2>{data.due_count > 0 ? t(data.due_count === 1 ? 'common.cardsOne' : 'common.cardsMany', { count: number(data.due_count) }) : t('dashboard.doneToday')}</h2>
+          <p>{deck.title}{sectionCount > 0 && ` · ${t(sectionCount === 1 ? 'learn.sectionsOne' : 'learn.sectionsMany', { count: number(sectionCount) })}`}</p>
+          <div className="actions">
+            {/* With cards due, the saved settings start right away. Otherwise there is a choice to make. */}
+            <Link className="button primary large" to={data.due_count > 0 ? quickStart : '/lernen'}>{t('dashboard.start')} <ArrowRight /></Link>
+            <Link className="button secondary large" to={`/lernen?deck=${deck.id}&selection=random&section=`}>{t('learn.randomPractice')}</Link>
           </div>
-        </article>
-        <article className="streak-card panel">
-          <div className="panel-icon streak"><Flame /></div><small>{t('dashboard.streak')}</small>
-          <div><strong>{number(data.streak)}</strong><h2>{t(data.streak === 1 ? 'common.dayOne' : 'common.dayMany', { count: number(data.streak) })}</h2><p>{t('dashboard.streakHint')}</p></div>
-        </article>
-      </section>
+        </section>
 
-      <section className="stat-grid" aria-label={t('dashboard.statsLabel')}>
-        {stats.map(({ label, value, suffix, icon: Icon }) => (
-          <article className="stat-card panel" key={label}><div><small>{label}</small><Icon className="stat-icon" /></div><strong>{number(value)}</strong>{suffix && <p>{suffix}</p>}</article>
-        ))}
-      </section>
-
-      <section className="dashboard-lower-grid">
-        <article className="panel activity-card">
-          <header><div><h2>{t('dashboard.yourWeek')}</h2><p>{t('dashboard.reviewedCards')}</p></div><Link to="/fortschritt">{t('dashboard.details')} <MoveUpRight /></Link></header>
-          <div className="activity-chart" role="img" aria-label={t('dashboard.activityLabel', { days: data.weekly_activity.map((day) => `${date(`${day.date}T12:00:00`, { weekday: 'short' })} ${number(day.count)}`).join(', ') })}>
-            {data.weekly_activity.map((day) => (
-              <div key={day.date} className={day.today ? 'today' : ''}><span className="bar-shell"><span style={{ height: `${(day.count / maximum) * 100}%` }} /></span><small>{date(`${day.date}T12:00:00`, { weekday: 'short' })}</small></div>
-            ))}
+        <section className="today-card panel">
+          <div>
+            <span className="today-icon goal-ring" aria-hidden="true">
+              <svg className="ring" viewBox="0 0 56 56">
+                <circle cx="28" cy="28" r="25" />
+                {goalShare > 0 && <circle cx="28" cy="28" r="25" strokeDasharray={ringLength} strokeDashoffset={ringLength * (1 - goalShare)} />}
+              </svg>
+              {goalShare === 1 && <Check />}
+            </span>
+            <div><strong>{t('common.progress', { current: number(data.reviewed_today), total: number(goal) })}</strong><p>{t('settings.dailyGoal')}</p></div>
           </div>
-        </article>
-        <article className="panel progress-card">
-          <header><div className="panel-icon"><BookOpen /></div><span>{data.progress_percent}%</span></header>
-          <h2>{deck.title}</h2><p>{t('dashboard.deckProgress', { learned: number(data.learned_count), total: number(data.total_count) })}</p>
-          <div className="progress-track"><span style={{ width: `${data.progress_percent}%` }} /></div>
-          <Link to="/vokabeln">{t('dashboard.viewCards')} <ArrowRight /></Link>
-        </article>
-      </section>
+          <div>
+            <span className="today-icon" aria-hidden="true"><Flame /></span>
+            <div><strong>{number(data.streak)}</strong><p>{t(data.streak === 1 ? 'common.dayOne' : 'common.dayMany')}</p></div>
+          </div>
+        </section>
 
-      {data.difficult.length > 0 && (
-        <section className="panel difficult-card"><header><div><h2>{t('dashboard.reviewAgain')}</h2><p>{t('dashboard.reviewAgainText')}</p></div></header><div className="difficult-list">{data.difficult.map((card) => <Link key={card.id} to={`/lernen?deck=${card.deck_id}${card.section_id ? `&section=${card.section_id}` : ''}`}><span lang={card.front_language}>{card.front_text}</span><small>{card.back_text}{card.section_title ? ` · ${card.section_title}` : ''}</small><ArrowRight /></Link>)}</div></section>
-      )}
+        <section className="panel panel-body">
+          <PanelHeader title={t('dashboard.reviewedCards')} />
+          <div className="week-chart" role="img" aria-label={t('dashboard.activityLabel', { days: data.weekly_activity.map((day) => `${weekday(day.date)} ${number(day.count)}`).join(', ') })}>
+            {data.weekly_activity.map((day) => <div key={day.date} className={day.today ? 'today' : undefined}>
+              <div className="week-column">{number(day.count)}<i style={{ '--share': day.count / maximum } as CSSProperties} /></div>
+              <small>{weekday(day.date)}</small>
+            </div>)}
+          </div>
+        </section>
+
+        <section className="panel panel-body">
+          <PanelHeader title={t('nav.progress')} />
+          <Stages stages={[
+            { stage: 'mastered', label: t('cards.statusMastered'), value: data.mastered_count },
+            { stage: 'learning', label: t('dashboard.started'), value: data.learned_count - data.mastered_count },
+            { stage: 'new', label: t('cards.statusNew'), value: data.total_count - data.learned_count },
+          ]} />
+        </section>
+      </div>
+
+      {data.difficult.length > 0 && <section className="panel panel-body">
+        <PanelHeader title={t('dashboard.reviewAgain')} />
+        <div className="difficult-list">{data.difficult.map((card) =>
+          <Link key={card.id} to={`/lernen?deck=${card.deck_id}${card.section_id ? `&section=${card.section_id}` : ''}`}>
+            <span><span className="word" lang={card.front_language}>{card.front_text}</span><small>{card.back_text}</small></span>
+            <ArrowRight aria-hidden="true" />
+          </Link>,
+        )}</div>
+      </section>}
     </main>
   );
 }

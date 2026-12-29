@@ -1,0 +1,9 @@
+.settings-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(300px, .8fr); align-items: start; gap: var(--gap); }
+.settings-column { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); }
+.settings-column legend { margin-bottom: 8px; }
+.account-actions { display: grid; gap: 10px; margin-top: 24px; border-top: 1px solid var(--border); padding-top: 20px; }
+.reset-status { margin-top: 14px; font-size: var(--text-sm); }
+
+@media (max-width: 1100px) {
+  .settings-grid { grid-template-columns: minmax(0, 1fr); }
+}
