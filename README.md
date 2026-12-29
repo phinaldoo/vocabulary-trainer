@@ -21,6 +21,7 @@ profiles remain deck-specific and independent from the interface language.
 - typing and self-assessment modes with spaced repetition;
 - per-user progress, favorites, editable name and login email, settings, sessions, and review history;
 - automatic browser-language detection with a persistent per-account override;
+- system, light, and dark appearance across the app, with a choice saved on each device;
 - frozen study-session content, so an administrator edit cannot change an
   answer halfway through a learner's session;
 - transactional, versioned, idempotent imports with stable content IDs;
@@ -157,6 +158,13 @@ visibility, per-user isolation, deck/section scoping, both study modes, answer
 matching, scheduler behavior, session snapshots, review idempotency, import
 conflicts, account profile updates, and account deletion.
 
+Appearance follows the device's color scheme by default, including changes while
+the app is open. Choose **System**, **Light**, or **Dark** in Settings or on the
+welcome and sign-in pages. The choice is saved in this browser and applied before
+the app renders. In flashcard practice, Space or Enter turns the card without
+selecting a rating; use the arrow keys, 1/2, or deliberately focus/click a rating
+to record whether you knew it.
+
 ## Backup and restore
 
 Create and validate a PostgreSQL backup in the ignored `backups/` directory:
@@ -270,3 +278,46 @@ To verify reset/review transaction ordering on PostgreSQL, migrate a dedicated t
 database, set `TEST_POSTGRES_URL` to its SQLAlchemy async URL, and run
 `pytest tests/test_progress_reset_postgres.py`. This optional test creates and removes
 its own test account/deck and is skipped when that variable is absent.
+
+### Special verbs
+
+Open **Special verbs** (`/verben`) to browse and practice Latin principal parts.
+Administrators can upload a CSV on this page, review validation errors and a
+preview, then **Import and publish** the collection for all learners. Each learner
+has their own progress, including separate forward and reverse reviews.
+
+Special verbs have their own practice, vocabulary list, and progress routes under
+`/verben`. Ordinary deck selectors and dashboards exclude these collections.
+Starting a verb session preserves the learner's ordinary deck, chapter selection,
+question direction, input mode, and card-selection preference. Existing verb
+practice links redirect to the dedicated mode.
+
+Run `alembic upgrade head` when upgrading. The data migration repairs preferences
+previously overwritten by verb sessions using the latest ordinary session on a
+published deck. Without that history, it selects the first published ordinary deck
+and all chapters. Vocabulary, verb collections, and learning progress are preserved.
+The catalogue API defaults to ordinary decks; use `GET /api/v1/decks?kind=special_verbs`
+for verb collections or `?kind=all` for administrative selectors.
+
+Use five columns in this order: **infinitive; first-person present; first-person
+perfect; supine/fourth form; German meaning**. The importer accepts UTF-8 (including
+BOM) and Windows-1252 files, semicolon/tab separators or properly quoted comma CSV,
+an optional column header, blank rows, and single-cell conjugation/perfect headings
+such as `Verben der a-Konjugaton` and `u-Perfekt`. Repeated group headings are merged.
+Use `-` for an unavailable perfect or fourth form. Uploads are limited to 1 MB and
+2,000 verbs. Invalid rows prevent the entire import; errors include line numbers.
+Identical duplicate rows are skipped, while conflicting duplicate infinitives must
+be resolved before importing.
+
+Choose **Latin → German**, **German → Latin forms**, or **Mixed**, then use the
+existing typing or reveal practice, section selection, scheduled/random/adaptive
+practice, and mistake repetition. Latin answers require all listed forms in order;
+commas, parentheses and missing-form dashes may be omitted. Parenthesized forms
+still have to be supplied. German answers use the existing checker, which expects
+all listed meanings. Source spellings are preserved without automatic corrections.
+
+Repeated uploads of the same normalized content reuse the existing collection and
+preserve its title, edits, publication status, and all progress. Changed CSV content
+creates a separate collection; edit or archive existing collections through Admin.
+These collections use the `latin-principal-parts-v1` front matcher, which identifies
+them on the Special verbs page.

@@ -1,3 +1,4 @@
+import { DeckSelect } from '../components/DeckSelect';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookOpen, ChevronDown, Heart, LayoutGrid, List, Search, Sparkles, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -7,6 +8,7 @@ import { useAuth } from '../auth/AuthContext';
 import { CardMetadata } from '../components/CardMetadata';
 import { PageError, PageLoading } from '../components/PageState';
 import { useModalDialog } from '../hooks/useModalDialog';
+import { decksPath, learnPath, resolveDeck } from '../lib/learningMode';
 import { useI18n } from '../i18n';
 import type { MessageKey } from '../i18n/messages';
 import { metadataFields, metadataValue } from '../lib/vocabularyMetadata';
@@ -30,15 +32,15 @@ type SortKey = typeof sortKeys[number];
 const difficultyOptions: Difficulty[] = ['auto', 'easy', 'normal', 'hard'];
 const emptyPage: CardPage = { items: [], page: 1, page_size: 36, total: 0, pages: 1 };
 
-export function VocabularyPage() {
+export function VocabularyPage({ specialVerbs = false }: { specialVerbs?: boolean }) {
   const { user } = useAuth();
   const { number, t } = useI18n();
   const [params, setParams] = useSearchParams();
-  const decks = useResource(() => api<Deck[]>('/decks'));
+  const decks = useResource(() => api<Deck[]>(decksPath(specialVerbs)));
   const requestedDeck = params.get('deck');
-  const fallbackDeckId = decks.data?.find((deck) => deck.id === user?.selected_deck_id)?.id ?? decks.data?.[0]?.id ?? '';
-  const deckId = decks.data?.some((deck) => deck.id === requestedDeck) ? requestedDeck! : fallbackDeckId;
-  const deck = decks.data?.find((entry) => entry.id === deckId) ?? null;
+  const remembered = specialVerbs ? user?.selected_verb_deck_id : user?.selected_deck_id;
+  const deck = resolveDeck(decks.data ?? [], requestedDeck, remembered);
+  const deckId = deck?.id ?? '';
   const sectionId = params.get('section') ?? '';
   const query = params.get('q') ?? '';
   const filter = filters.some(({ value }) => value === params.get('state')) ? params.get('state')! : 'all';
@@ -123,10 +125,13 @@ export function VocabularyPage() {
   if (!deck) return <main className="page-wrap"><section className="empty-state panel"><BookOpen /><h2>{t('cards.noDeck')}</h2><p>{t('cards.noDeckText')}</p></section></main>;
 
   return <main className="page-wrap vocabulary-page">
-    <header className="page-header"><p className="section-kicker">{t('cards.kicker')}</p><h1>{t('cards.title')}</h1><p>{t('cards.intro', { deck: deck.title, count: number(deck.card_count) })}</p></header>
+    <header className="page-header"><p className="section-kicker">{t('cards.kicker')}</p><h1>{t(specialVerbs ? 'verbs.title' : 'cards.title')}</h1><p>{t('cards.intro', { deck: deck.title, count: number(deck.card_count) })}</p></header>
     <section className="catalog-controls panel">
       <label className="search-field"><Search /><input value={query} onChange={(event) => updateParams({ q: event.target.value })} placeholder={t('cards.searchPlaceholder', { front: deck.front_label, back: deck.back_label })} aria-label={t('cards.searchLabel')} /></label>
-      <div className="select-wrap"><select aria-label={t('cards.chooseDeck')} value={deck.id} onChange={(event) => { setSelected(null); updateParams({ deck: event.target.value, section: null }); }}>{decks.data.map((entry) => <option key={entry.id} value={entry.id}>{entry.title}</option>)}</select><ChevronDown /></div>
+      <DeckSelect decks={decks.data} value={deck.id} label={t('cards.chooseDeck')} onChange={id => {
+        setSelected(null);
+        updateParams({ deck: id, section: null });
+      }} />
       <div className="select-wrap"><select aria-label={t('cards.filterSection')} value={sectionId} onChange={(event) => updateParams({ section: event.target.value })}><option value="">{t('common.allSections')}</option>{sections.data?.map((section) => <option key={section.id} value={section.id}>{section.title}</option>)}</select><ChevronDown /></div>
       <div className="filter-row">{filters.map((item) => <button type="button" key={item.value} aria-pressed={filter === item.value} className={filter === item.value ? 'selected' : ''} onClick={() => updateParams({ state: item.value })}>{t(item.label)}</button>)}</div>
       <div className="catalog-view-controls">
@@ -162,7 +167,7 @@ export function VocabularyPage() {
     {selected && <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeDialog(); }}><section ref={dialogRef} tabIndex={-1} className="detail-dialog" role="dialog" aria-modal="true" aria-labelledby="card-title">
       <button data-autofocus className="icon-button close" onClick={closeDialog} aria-label={t('common.close')}><X /></button><p className="section-kicker">{selected.section_title ?? deck.title}</p><h2 id="card-title" lang={deck.front_language}>{selected.front_text}</h2><p className="detail-translation" lang={deck.back_language}>{selected.back_text}</p><CardMetadata metadata={selected.metadata} />
       {difficultyControl(selected)}{actionError && <p className="form-error" role="alert">{actionError}</p>}
-      <div className="dialog-actions">{favoriteControl(selected)}<Link className="button primary" to={`/lernen?deck=${deck.id}${selected.section_id ? `&section=${selected.section_id}` : ''}`}><Sparkles /> {t('cards.studySection')}</Link></div>
+      <div className="dialog-actions">{favoriteControl(selected)}<Link className="button primary" to={`${learnPath(specialVerbs)}?deck=${deck.id}${selected.section_id ? `&section=${selected.section_id}` : ''}`}><Sparkles /> {t('cards.studySection')}</Link></div>
     </section></div>}
   </main>;
 }

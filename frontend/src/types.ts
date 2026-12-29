@@ -4,7 +4,7 @@ export type SelectionMode = 'scheduled' | 'random' | 'adaptive' | 'mistakes';
 export type InputMode = 'typing' | 'reveal';
 export type UiLanguage = 'en' | 'zh-Hans' | 'hi' | 'es' | 'de';
 export type DeckStatus = 'draft' | 'published' | 'archived';
-export type MatcherProfile = 'generic-v1' | 'german-v1' | 'latin-v1';
+export type MatcherProfile = 'generic-v1' | 'german-v1' | 'latin-v1' | 'latin-principal-parts-v1';
 
 export type User = {
   id: string;
@@ -17,6 +17,7 @@ export type User = {
   input_mode: InputMode;
   selection_mode: SelectionMode;
   selected_deck_id: string | null;
+  selected_verb_deck_id?: string | null;
   selected_section_id: string | null;
   selected_section_ids?: string[] | null;
   created_at: string;
@@ -112,6 +113,7 @@ export type StudyCard = {
 };
 
 export type StudySession = {
+  kind?: 'vocabulary' | 'special_verbs';
   selection_mode: SelectionMode;
   id: string;
   deck_id: string;
