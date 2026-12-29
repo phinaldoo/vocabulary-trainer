@@ -2,7 +2,7 @@
 
 A self-hosted flashcard app for any language pair. Share decks with a group while each learner keeps their own review schedule, favorites, and progress.
 
-![Dashboard showing 12 cards due in Everyday Spanish, a 14-day streak, and a week of reviews.](docs/screenshots/readme/dashboard.png)
+![Everyday Spanish dashboard showing the daily goal, a 14-day streak, and weekly reviews.](docs/screenshots/readme/dashboard.png)
 
 Built with React, FastAPI, and PostgreSQL. Available in English, German, Spanish, Hindi, and Simplified Chinese.
 
