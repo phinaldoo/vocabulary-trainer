@@ -550,12 +550,20 @@ class DeckManifest(BaseModel):
     def validate_cards(self) -> DeckManifest:
         section_keys = {section.id for section in self.sections}
         card_keys = [card.id for card in self.cards]
-        card_orders = [card.order for card in self.cards]
         if len(card_keys) != len(set(card_keys)):
             raise ValueError("Card IDs must be unique")
-        if len(card_orders) != len(set(card_orders)):
-            raise ValueError("Card order values must be unique")
-        missing = {card.section for card in self.cards if card.section not in section_keys | {None}}
+        cards_by_position: dict[tuple[str | None, int], str] = {}
+        for card in self.cards:
+            other = cards_by_position.setdefault((card.section, card.order), card.id)
+            if other != card.id:
+                place = f"section {card.section}" if card.section else "the cards without a section"
+                raise ValueError(
+                    f"Cards {other} and {card.id} both use order {card.order} in {place}"
+                )
+        missing = {
+            card.section for card in self.cards
+            if card.section is not None and card.section not in section_keys
+        }
         if missing:
             raise ValueError(f"Cards reference unknown sections: {', '.join(sorted(missing))}")
         return self
@@ -574,6 +582,7 @@ class ImportResult(BaseModel):
 class ErrorDetail(BaseModel):
     code: str
     message: str
+    details: list[str] = Field(default_factory=list)
 
 
 class ErrorResponse(BaseModel):
