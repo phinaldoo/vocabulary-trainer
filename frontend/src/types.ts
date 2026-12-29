@@ -17,6 +17,7 @@ export type User = {
   input_mode: InputMode;
   selection_mode: SelectionMode;
   selected_deck_id: string | null;
+  selected_verb_deck_id?: string | null;
   selected_section_id: string | null;
   selected_section_ids?: string[] | null;
   created_at: string;

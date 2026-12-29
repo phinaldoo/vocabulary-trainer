@@ -1,3 +1,5 @@
+import { resolveDeck } from '../lib/learningMode';
+import { DeckSelect } from '../components/DeckSelect';
 import { ArrowLeft, ArrowRight, FileUp, Search, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -124,13 +126,13 @@ export function SpecialVerbsPage() {
   const [params, setParams] = useSearchParams();
   const decks = useResource(() => api<Deck[]>('/decks?kind=special_verbs'));
   const collections = decks.data?.filter((deck) => deck.front_matcher === matcher) ?? [];
-  const selected = collections.find((deck) => deck.id === params.get('deck')) ?? collections[0];
+  const selected = resolveDeck(collections, params.get('deck'), user?.selected_verb_deck_id);
 
   return <main className="page-wrap special-verbs-page">
     <header className="page-header"><p className="section-kicker">{t('verbs.kicker')}</p><h1>{t('verbs.title')}</h1><p>{t('verbs.intro')}</p><p>{t('verbs.independent')}</p></header>
     {user?.role === 'admin' ? <CsvImport onImported={(deck) => { decks.reload(); setParams({ deck: deck.id }, { replace: true }); }} /> : <p className="verb-hint">{t('verbs.adminOnly')}</p>}
     {decks.loading ? <PageLoading label={t('common.decksLoading')} /> : decks.error ? <PageError message={decks.error} retry={decks.reload} /> : !selected ? <section className="empty-state panel"><Sparkles /><h2>{t('verbs.empty')}</h2><p>{t('verbs.emptyHelp')}</p></section> : <>
-      <label className="deck-select"><span>{t('common.deck')}</span><div className="select-wrap"><select value={selected.id} onChange={(event) => setParams({ deck: event.target.value })}>{collections.map((deck) => <option key={deck.id} value={deck.id}>{deck.title}</option>)}</select></div></label>
+      <label className="deck-select"><span>{t('common.deck')}</span><DeckSelect decks={collections} value={selected.id} onChange={id => setParams({ deck: id })} /></label>
       <VerbCollection key={selected.id} deck={selected} />
     </>}
   </main>;

@@ -1,4 +1,4 @@
-.PHONY: up down logs build test lint clean-db backup restore
+.PHONY: up down logs build test lint clean-db backup restore upgrade-postgres
 
 BACKUP_DIR ?= backups
 BACKUP_TIMESTAMP := $(shell date +%Y%m%d-%H%M%S)
@@ -35,11 +35,14 @@ backup:
 	mv "$(BACKUP_FILE).partial" "$(BACKUP_FILE)"
 	@echo "Backup geprüft und gespeichert: $(BACKUP_FILE)"
 
+upgrade-postgres:
+	sh scripts/upgrade-postgres.sh "$(BACKUP_FILE)" "$(NEW_VOLUME)"
+
 restore:
 	@test -n "$(BACKUP_FILE)" || (echo "BACKUP_FILE fehlt."; exit 1)
 	@test "$(CONFIRM)" = "restore" || (echo "Abbruch: erneut mit BACKUP_FILE=... CONFIRM=restore ausführen."; exit 1)
 	@test -f "$(BACKUP_FILE)" || (echo "Backup nicht gefunden: $(BACKUP_FILE)"; exit 1)
-	docker compose up -d db
+	docker compose up -d --wait db
 	docker compose stop backend frontend
 	docker compose exec -T db pg_restore --list < "$(BACKUP_FILE)" > /dev/null
 	docker compose exec -T db pg_restore --clean --if-exists --no-owner --exit-on-error --single-transaction -U vocabulary_trainer -d vocabulary_trainer < "$(BACKUP_FILE)"

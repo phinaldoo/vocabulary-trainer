@@ -21,6 +21,7 @@ profiles remain deck-specific and independent from the interface language.
 - typing and self-assessment modes with spaced repetition;
 - per-user progress, favorites, editable name and login email, settings, sessions, and review history;
 - automatic browser-language detection with a persistent per-account override;
+- system, light, and dark appearance across the app, with a choice saved on each device;
 - frozen study-session content, so an administrator edit cannot change an
   answer halfway through a learner's session;
 - transactional, versioned, idempotent imports with stable content IDs;
@@ -29,6 +30,10 @@ profiles remain deck-specific and independent from the interface language.
 ## Start locally
 
 Docker Desktop with Docker Compose is the only runtime prerequisite.
+
+**Upgrading an existing PostgreSQL 17 installation?** Follow the
+[database upgrade guide](docs/postgres-upgrade.md) before starting this version.
+Fresh installations use PostgreSQL 18 directly.
 
 ```bash
 docker compose up --build -d
@@ -157,6 +162,13 @@ visibility, per-user isolation, deck/section scoping, both study modes, answer
 matching, scheduler behavior, session snapshots, review idempotency, import
 conflicts, account profile updates, and account deletion.
 
+Appearance follows the device's color scheme by default, including changes while
+the app is open. Choose **System**, **Light**, or **Dark** in Settings or on the
+welcome and sign-in pages. The choice is saved in this browser and applied before
+the app renders. In flashcard practice, Space or Enter turns the card without
+selecting a rating; use the arrow keys, 1/2, or deliberately focus/click a rating
+to record whether you knew it.
+
 ## Backup and restore
 
 Create and validate a PostgreSQL backup in the ignored `backups/` directory:
@@ -178,7 +190,9 @@ progress:
 make clean-db CONFIRM=delete-all-local-data
 ```
 
-`docker compose down` alone keeps the named `vocabulary_trainer_postgres` volume.
+`docker compose down` alone keeps the database volume. Its name defaults to
+`vocabulary_trainer_postgres`. After a major upgrade, keep the restored
+`POSTGRES_VOLUME` setting in `.env` with the deployment configuration.
 
 ## Production checklist
 

@@ -15,15 +15,27 @@ x-backend-environment: &backend-environment
 
 services:
   db:
-    image: postgres:18.0-alpine3.22
+    image: postgres:18.7-alpine3.24
+    # Check before the image entrypoint creates directories or changes ownership.
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        if [ -e /var/lib/postgresql/PG_VERSION ]; then
+          echo 'Legacy PostgreSQL volume detected. Follow docs/postgres-upgrade.md before starting.' >&2
+          exit 1
+        fi
+        exec docker-entrypoint.sh "$$@"
+      - --
+    command: ["postgres"]
     environment:
       POSTGRES_DB: vocabulary_trainer
       POSTGRES_USER: vocabulary_trainer
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vocabulary_trainer_local_only}
     volumes:
-      - vocabulary_trainer_postgres:/var/lib/postgresql/data
+      - vocabulary_trainer_postgres:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U vocabulary_trainer -d vocabulary_trainer"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "vocabulary_trainer", "-d", "vocabulary_trainer"]
       interval: 3s
       timeout: 3s
       retries: 20
@@ -129,7 +141,7 @@ services:
 
 volumes:
   vocabulary_trainer_postgres:
-    name: vocabulary_trainer_postgres
+    name: ${POSTGRES_VOLUME:-vocabulary_trainer_postgres}
 
 networks:
   internal:

@@ -56,11 +56,12 @@ async def test_special_verb_sessions_preserve_normal_chapters_and_preferences():
             verb_sections = (await client.get(
                 f"/api/v1/sections?deck_id={verb_deck['id']}",
             )).json()
+            expected = {**before, 'selected_verb_deck_id': verb_deck['id']}
             for direction in ['forward', 'reverse', 'mixed']:
                 verb_session = await start(client, verb_deck['id'], direction=direction,
                                            section_ids=[verb_sections[0]['id']])
                 assert verb_session['kind'] == 'special_verbs'
-                assert (await client.get('/api/v1/auth/me')).json() == before
+                assert (await client.get('/api/v1/auth/me')).json() == expected
                 resumed = (await client.get(
                     f"/api/v1/study-sessions/{verb_session['id']}",
                 )).json()
@@ -80,7 +81,7 @@ async def test_special_verb_sessions_preserve_normal_chapters_and_preferences():
                 'selected_deck_id': verb_deck['id'],
             })
             assert rejected.status_code == 404
-            assert (await client.get('/api/v1/auth/me')).json() == before
+            assert (await client.get('/api/v1/auth/me')).json() == expected
 
 
 @pytest.mark.asyncio
