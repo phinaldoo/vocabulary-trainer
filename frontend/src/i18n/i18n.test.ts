@@ -38,6 +38,6 @@ describe('internationalization', () => {
 
   it('interpolates localized variables', () => {
     expect(translate('es', 'common.pageOf', { page: 2, pages: 5 })).toBe('Página 2 de 5');
-    expect(translate('zh-Hans', 'dashboard.cardsWaitingMany', { count: 3 })).toContain('3');
+    expect(translate('zh-Hans', 'common.cardsMany', { count: 3 })).toContain('3');
   });
 });

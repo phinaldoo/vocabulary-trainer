@@ -1,0 +1,78 @@
+.dashboard-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr); gap: var(--gap); }
+
+/* Next session */
+.session-card { display: flex; flex-direction: column; align-items: flex-start; min-height: 240px; padding: clamp(22px, 3vw, 36px); }
+.session-card h2 { font: 400 clamp(2.25rem, 1.6rem + 2.4vw, 3.5rem)/var(--display-leading) var(--display); letter-spacing: var(--display-tracking); text-wrap: balance; overflow-wrap: anywhere; }
+.session-card p { margin: 8px 0 28px; color: var(--inverse-muted); overflow-wrap: anywhere; }
+.session-card .actions { margin-top: auto; }
+
+/* Today's goal and streak */
+.today-card { display: grid; padding: 0 var(--panel-padding); }
+.today-card > div { display: flex; align-items: center; gap: 18px; min-width: 0; padding-block: 18px; }
+.today-card > div + div { border-top: 1px solid var(--border); }
+.today-card strong { display: block; font-size: 1.5rem; font-weight: 600; letter-spacing: -.02em; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.today-card p { color: var(--muted); font-size: var(--text-sm); }
+.today-icon { position: relative; display: grid; place-items: center; width: 56px; height: 56px; flex: none; }
+.today-icon > svg { width: 24px; height: 24px; }
+.goal-ring > .ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke: var(--track); stroke-width: 6; }
+.ring circle + circle { stroke: var(--ink); stroke-linecap: round; transition: stroke-dashoffset .4s ease; }
+
+/* Reviews per day */
+.week-chart { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: clamp(8px, 2vw, 20px); height: 184px; }
+.week-chart > div { display: grid; grid-template-rows: minmax(0, 1fr) auto; height: 100%; color: var(--muted); font-size: var(--text-xs); text-align: center; }
+.week-chart > .today { color: var(--ink); font-weight: 650; }
+.week-column { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; border-bottom: 1px solid var(--border-hover); font-variant-numeric: tabular-nums; }
+.week-column i { width: min(100%, 44px); height: calc((100% - 24px) * var(--share)); min-height: 0; margin-top: 4px; border-radius: 4px 4px 0 0; background: var(--stage-familiar); }
+.today .week-column i { background: var(--ink); }
+.week-chart small { padding-top: 8px; font-size: inherit; line-height: 1.4; }
+
+.difficult-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; }
+.difficult-list a { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 64px; border-top: 1px solid var(--border); padding-block: 10px; }
+.difficult-list a:hover .word { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.difficult-list .word { display: block; font-size: 1.1875rem; }
+.difficult-list small { display: block; color: var(--muted); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.difficult-list svg { width: 16px; height: 16px; color: var(--muted); }
+
+/* Keep the legend in the same order as the segments in the bar. */
+.deck-summary .stages dl { grid-template-columns: 1fr; gap: 0; }
+.deck-summary .stages dl > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 8px; }
+.deck-summary .stages dl > div + div { border-top: 1px solid var(--border); }
+.deck-summary .stages dd { margin: 0; font-size: var(--text-lg); }
+
+/* Progress page */
+.figure-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: center; padding: var(--panel-padding); }
+.figure-pair > div + div { border-left: 1px solid var(--border); padding-left: 24px; }
+.figure-pair dt { color: var(--muted); font-size: var(--text-sm); }
+.figure-pair dd { font-size: 2.125rem; font-weight: 600; letter-spacing: -.03em; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.figure-pair dd small { display: block; color: var(--muted); font-size: var(--text-sm); font-weight: 400; letter-spacing: 0; line-height: 1.4; }
+.section-progress { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 10px; }
+.section-progress a { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 14px 16px; transition: border-color 120ms ease; }
+.section-progress a:hover { border-color: var(--border-hover); }
+.section-progress strong { padding-bottom: 12px; font-size: var(--text-md); font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.section-progress .progress-track { width: 100%; margin-block: auto 10px; }
+.section-progress a > div:last-child { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+
+@media (max-width: 1100px) {
+  .dashboard-grid { grid-template-columns: minmax(0, 1fr); }
+  .today-card { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .today-card > div + div { border-top: 0; border-left: 1px solid var(--border); padding-left: 24px; }
+}
+
+@media (max-width: 620px) {
+  .session-card { min-height: 0; }
+  .session-card .actions, .session-card .actions .button { width: 100%; }
+  .today-card > div { gap: 12px; }
+  .today-card > div + div { padding-left: 16px; }
+  .today-card strong { font-size: 1.1875rem; }
+  .today-icon { width: 44px; height: 44px; }
+  .today-icon > svg { width: 20px; height: 20px; }
+  .week-chart { height: 164px; }
+  .difficult-list { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 480px) {
+  .today-card { grid-template-columns: minmax(0, 1fr); }
+  .today-card > div { padding-block: 14px; }
+  .today-card > div + div { border-top: 1px solid var(--border); border-left: 0; padding-left: 0; }
+}

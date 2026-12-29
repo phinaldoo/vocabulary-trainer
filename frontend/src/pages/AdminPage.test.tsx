@@ -123,6 +123,23 @@ describe('Adminbereich', () => {
     });
   });
 
+  it('keeps the selected deck’s settings while a new deck is being created', async () => {
+    const original = mockApi.getMockImplementation()!;
+    mockApi.mockImplementation((path: string) => {
+      if (path === '/admin/decks') return Promise.resolve([{ id: 'deck-1', title: 'Test deck', slug: 'test', status: 'published', version: 1, card_count: 0 }]);
+      if (path === '/admin/decks/deck-1/sections') return Promise.resolve([]);
+      if (path.startsWith('/admin/decks/deck-1/cards?')) return Promise.resolve({ items: [], total: 0, pages: 1 });
+      return original(path);
+    });
+    const user = userEvent.setup();
+    render(<I18nProvider><MemoryRouter><AdminPage /></MemoryRouter></I18nProvider>);
+    const title = await screen.findByLabelText('Title');
+    await waitFor(() => expect(title).toHaveValue('Test deck'));
+    await user.click(screen.getByRole('button', { name: 'New deck' }));
+    expect(screen.getByLabelText('Deck ID')).toHaveFocus();
+    expect(screen.getAllByLabelText('Title').map((input) => (input as HTMLInputElement).value)).toEqual(['', 'Test deck']);
+  });
+
   it('explains why a manifest was rejected and clears the reasons on the next import', async () => {
     const original = mockApi.getMockImplementation()!;
     const problem = 'Cards card-1 and card-2 both use order 1 in section section-1';

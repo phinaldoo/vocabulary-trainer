@@ -1,21 +1,20 @@
-import { ChevronDown } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { useI18n } from '../i18n';
 import type { Deck } from '../types';
+import { Select } from './Controls';
 
 type Props = {
   decks: Deck[];
   value: string;
   onChange(value: string): void;
   label?: string;
-  showLanguages?: boolean;
   disabled?: boolean;
   onSavingChange?(saving: boolean): void;
 };
 
-export function DeckSelect({ decks, value, onChange, label, showLanguages, disabled, onSavingChange }: Props) {
+export function DeckSelect({ decks, value, onChange, label, disabled, onSavingChange }: Props) {
   const { rememberDeck } = useAuth();
   const { t } = useI18n();
   const [saving, setSaving] = useState('');
@@ -44,16 +43,13 @@ export function DeckSelect({ decks, value, onChange, label, showLanguages, disab
     }
   }
 
-  return <div>
-    <div className="select-wrap">
-      <select aria-label={label ?? t('common.deck')} value={saving || value} disabled={disabled || Boolean(saving)}
-        onChange={event => void choose(event.target.value)}>
-        {decks.map(deck => <option key={deck.id} value={deck.id}>
-          {deck.title}{showLanguages && ` · ${deck.front_label} → ${deck.back_label}`}
-        </option>)}
-      </select>
-      <ChevronDown aria-hidden="true" />
-    </div>
-    {error && <span className="form-error" role="alert">{error}</span>}
+  return <div className="field">
+    <Select aria-label={label ?? t('common.deck')} value={saving || value} disabled={disabled || Boolean(saving)}
+      onChange={event => void choose(event.target.value)}>
+      {decks.map(deck => <option key={deck.id} value={deck.id}>
+        {deck.title}
+      </option>)}
+    </Select>
+    {error && <p className="field-hint" role="alert">{error}</p>}
   </div>;
 }

@@ -1,0 +1,141 @@
+:root {
+  color-scheme: light;
+
+  /* Surfaces and ink */
+  --bg: #f8f8f8;
+  --surface: #ffffff;
+  --surface-soft: #f1f1f1;
+  --ink: #202020;
+  --muted: #5c5c5c;
+  --border: #dedede;
+  --border-hover: #969696;
+  --control-border: #8e8e8e; /* 3:1 against both surfaces, so fields stay visible. */
+  --row-hover: #f5f5f5;
+  --track: #e6e6e6;
+
+  /* Actions and states */
+  --primary: #292929;
+  --primary-hover: #141414;
+  --on-primary: #ffffff;
+  --primary-soft: #ebebeb;
+  --selected-border: #737373;
+  --danger: #454545;
+  --danger-soft: #e5e5e5;
+  --danger-border: #767676;
+  --on-danger: #ffffff;
+  --focus: #606060;
+
+  /* Dark panels in both themes */
+  --inverse-bg: #242424;
+  --inverse-hover: #353535;
+  --inverse-ink: #ffffff;
+  --inverse-muted: #d0d0d0;
+  --inverse-border: #747474;
+  --inverse-button-bg: #ffffff;
+  --inverse-button-ink: #202020;
+
+  /* Learning stages, strongest to weakest. Always shown with a label. */
+  --stage-mastered: #202020;
+  --stage-familiar: #7a7a7a;
+  --stage-learning: #b4b4b4;
+  --stage-new: #e6e6e6;
+
+  --navigation-bg: rgb(255 255 255 / 94%);
+  --backdrop: rgb(20 20 20 / 40%);
+  --shadow: 0 8px 28px -16px rgb(0 0 0 / 24%);
+  --shadow-raised: 0 12px 32px -12px rgb(0 0 0 / 28%);
+  --preview-shadow: 0 22px 48px -24px rgb(0 0 0 / 42%);
+
+  /* Type */
+  --interface: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --display: Georgia, "Noto Serif", "Times New Roman", serif;
+  --display-tracking: -.025em;
+  --display-leading: 1.1;
+  --text-xs: .75rem;
+  --text-sm: .8125rem;
+  --text-md: .9375rem;
+  --text-lg: 1.0625rem;
+  --text-control: .9375rem;
+
+  /* Shape and layout */
+  --radius: 16px;
+  --radius-sm: 9px;
+  --radius-card: 20px;
+  --control: 44px;
+  --panel-padding: 26px;
+  --gap: 16px;
+  --sidebar: 232px;
+  --page: 1120px;
+  --page-gutter: 40px;
+  --mobile-header: 0px;
+  --mobile-nav: 0px;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #141414;
+  --surface: #1e1e1e;
+  --surface-soft: #282828;
+  --ink: #ededed;
+  --muted: #b5b5b5;
+  --border: #424242;
+  --border-hover: #777777;
+  --control-border: #757575;
+  --row-hover: #282828;
+  --track: #383838;
+
+  --primary: #dddddd;
+  --primary-hover: #f2f2f2;
+  --on-primary: #171717;
+  --primary-soft: #303030;
+  --selected-border: #888888;
+  --danger: #d0d0d0;
+  --danger-soft: #393939;
+  --danger-border: #888888;
+  --on-danger: #171717;
+  --focus: #bdbdbd;
+
+  --inverse-button-bg: var(--primary);
+  --inverse-button-ink: var(--on-primary);
+
+  --stage-mastered: #ededed;
+  --stage-familiar: #a0a0a0;
+  --stage-learning: #6e6e6e;
+  --stage-new: #383838;
+
+  --navigation-bg: rgb(30 30 30 / 95%);
+  --backdrop: rgb(0 0 0 / 65%);
+  --shadow: 0 8px 28px -16px rgb(0 0 0 / 65%);
+  --shadow-raised: 0 12px 32px -12px rgb(0 0 0 / 80%);
+  --preview-shadow: 0 22px 48px -24px rgb(0 0 0 / 75%);
+}
+
+/* Tight tracking and leading would clip these scripts. */
+:root:lang(zh-Hans) {
+  --interface: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", ui-sans-serif, sans-serif;
+  --display: Georgia, "Songti SC", "Noto Serif CJK SC", SimSun, serif;
+  --display-tracking: 0;
+  --display-leading: 1.25;
+}
+
+:root:lang(hi) {
+  --interface: "Noto Sans Devanagari", "Kohinoor Devanagari", Mangal, ui-sans-serif, sans-serif;
+  --display: Georgia, "Noto Serif Devanagari", "Kohinoor Devanagari", Mangal, serif;
+  --display-tracking: 0;
+  --display-leading: 1.35;
+}
+
+@media (max-width: 1100px) {
+  :root { --page-gutter: 28px; }
+}
+
+@media (max-width: 800px) {
+  :root {
+    --text-control: 1rem; /* iOS zooms into smaller fields. */
+    --panel-padding: 20px;
+    --page-gutter: 18px;
+    --mobile-header: 60px;
+    --mobile-nav: calc(64px + env(safe-area-inset-bottom));
+  }
+}

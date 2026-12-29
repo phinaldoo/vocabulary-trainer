@@ -1,54 +1,77 @@
-import { DeckSelect } from '../components/DeckSelect';
-import { ArrowRight, BarChart3, BookCheck, CheckCircle2, Flame, Target } from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
+import { ArrowRight, BarChart3 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { useResource } from '../api/useResource';
 import { useAuth } from '../auth/AuthContext';
-import { PageError, PageLoading } from '../components/PageState';
+import { DeckSelect } from '../components/DeckSelect';
+import { PageHeader, PanelHeader } from '../components/Headers';
+import { EmptyState, PageError, PageLoading } from '../components/PageState';
+import { Stages } from '../components/Stages';
 import type { Deck, Progress } from '../types';
 import { decksPath, learnPath, resolveDeck } from '../lib/learningMode';
 import { useI18n } from '../i18n';
 
-type MasteryStat = { icon: LucideIcon; label: string; value: number; detail: string };
-
-function ProgressForDeck({ deck, decks, specialVerbs }: { deck: Deck; decks: Deck[]; specialVerbs: boolean }) {
+function DeckProgress({ deck, specialVerbs }: { deck: Deck; specialVerbs: boolean }) {
   const { number, t } = useI18n();
-  const [params, setParams] = useSearchParams();
   const resource = useResource(() => api<Progress>(`/progress?deck_id=${deck.id}`), deck.id);
-  if (resource.loading) return <PageLoading label={t('progress.loading')} />;
+  if (resource.loading) return <PageLoading />;
   if (!resource.data) return <PageError message={resource.error} retry={() => void resource.reload()} />;
   const data = resource.data;
-  const startedPercent = data.total ? Math.round((data.learned / data.total) * 100) : 0;
-  const mastery: MasteryStat[] = [
-    { icon: BookCheck, label: t('progress.secure'), value: data.secure, detail: t('progress.secureDetail') },
-    { icon: CheckCircle2, label: t('progress.familiar'), value: data.familiar, detail: t('progress.familiarDetail') },
-    { icon: BarChart3, label: t('progress.learning'), value: data.learning, detail: t('progress.learningDetail') },
-  ];
+  if (data.learned === 0) return <EmptyState icon={BarChart3} title={t('progress.notStarted')}>
+    <Link className="button primary" to={`${learnPath(specialVerbs)}?deck=${deck.id}`}>{t('dashboard.start')} <ArrowRight /></Link>
+  </EmptyState>;
 
-  function chooseDeck(value: string) {
-    const next = new URLSearchParams(params); next.set('deck', value); setParams(next);
-  }
-
-  return <main className="page-wrap progress-page">
-    <header className="page-header horizontal"><div><p className="section-kicker">{t('progress.kicker')}</p><h1>{t('progress.title')}</h1><p>{t('progress.intro', { deck: deck.title })}</p></div><label className="header-select"><span>{t('common.deck')}</span><DeckSelect decks={decks} value={deck.id} onChange={chooseDeck} /></label></header>
-    {data.learned === 0 ? <section className="empty-state panel"><BarChart3 /><h2>{t('progress.firstCard')}</h2><p>{t('progress.firstCardText')}</p><Link className="button primary" to={`${learnPath(specialVerbs)}?deck=${deck.id}`}>{t('dashboard.start')} <ArrowRight /></Link></section> : <>
-      <section className="progress-hero-grid"><article className="progress-overview"><p className="section-kicker light">{t('progress.deckStarted')}</p><strong>{number(startedPercent)}%</strong><p>{t('progress.cardsProgress', { learned: number(data.learned), total: number(data.total) })}</p><div className="progress-track"><span style={{ width: `${startedPercent}%` }} /></div></article><article className="panel progress-summary"><div><span className="panel-icon"><Target /></span><small>{t('progress.accuracy')}</small><strong>{number(data.accuracy)}%</strong><p>{t('progress.fromAnswers', { count: number(data.reviews) })}</p></div><div><span className="panel-icon streak"><Flame /></span><small>{t('dashboard.streak')}</small><strong>{number(data.streak)}</strong><p>{t(data.streak === 1 ? 'common.dayOne' : 'common.dayMany', { count: number(data.streak) })}</p></div></article></section>
-      <section className="stat-grid mastery-grid">{mastery.map(({ icon: Icon, label, value, detail }) => <article className="panel stat-card" key={label}><div><small>{label}</small><Icon className="stat-icon" /></div><strong>{number(value)}</strong><p>{detail}</p></article>)}</section>
-      <section className="panel lesson-progress"><header><div><h2>{t('progress.bySection')}</h2><p>{t('progress.bySectionText')}</p></div></header><div className="lesson-progress-grid">{data.sections.map((section) => <Link key={section.id} to={`${learnPath(specialVerbs)}?deck=${deck.id}&section=${section.id}`}><div><strong>{section.title}</strong><span>{number(section.learned)}/{number(section.total)}</span></div><div className="progress-track"><span style={{ width: `${section.progress_percent}%` }} /></div><small>{section.due ? t('progress.due', { count: number(section.due) }) : section.progress_percent ? t('progress.startedPercent', { percent: number(section.progress_percent) }) : t('progress.notStarted')}</small></Link>)}</div></section>
-    </>}
-  </main>;
+  return <>
+    <div className="dashboard-grid">
+      <section className="panel panel-body">
+        <PanelHeader title={t('progress.cardsProgress', { learned: number(data.learned), total: number(data.total) })} />
+        <Stages stages={[
+          { stage: 'mastered', label: t('cards.statusMastered'), value: data.secure },
+          { stage: 'familiar', label: t('cards.statusFamiliar'), value: data.familiar },
+          { stage: 'learning', label: t('cards.statusLearning'), value: data.learning },
+          { stage: 'new', label: t('cards.statusNew'), value: data.total - data.learned },
+        ]} />
+      </section>
+      <dl className="panel figure-pair">
+        <div><dt>{t('progress.accuracy')}</dt><dd>{number(data.accuracy)}%<small>{t('progress.fromAnswers', { count: number(data.reviews) })}</small></dd></div>
+        <div><dt>{t('dashboard.streak')}</dt><dd>{number(data.streak)}</dd></div>
+      </dl>
+    </div>
+    {data.sections.length > 0 && <section className="panel panel-body">
+      <PanelHeader title={t('admin.sections')} />
+      <div className="section-progress">{data.sections.map((section) =>
+        <Link key={section.id} to={`${learnPath(specialVerbs)}?deck=${deck.id}&section=${section.id}`}>
+          <strong>{section.title}</strong>
+          <div className="progress-track"><span style={{ width: `${section.progress_percent}%` }} /></div>
+          <div>
+            <span>{t('common.progress', { current: number(section.learned), total: number(section.total) })}</span>
+            {section.due > 0 && <span className="badge">{t('learn.due', { count: number(section.due) })}</span>}
+          </div>
+        </Link>,
+      )}</div>
+    </section>}
+  </>;
 }
 
 export function ProgressPage({ specialVerbs = false }: { specialVerbs?: boolean }) {
   const { user } = useAuth();
   const { t } = useI18n();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const decks = useResource(() => api<Deck[]>(decksPath(specialVerbs)));
-  if (decks.loading) return <PageLoading label={t('common.decksLoading')} />;
+  if (decks.loading) return <PageLoading />;
   if (!decks.data) return <PageError message={decks.error} retry={() => void decks.reload()} />;
-  const requested = params.get('deck');
-  const deck = resolveDeck(decks.data, requested, specialVerbs ? user?.selected_verb_deck_id : user?.selected_deck_id);
-  if (!deck) return <main className="page-wrap"><section className="empty-state panel"><BarChart3 /><h2>{t('progress.noDeck')}</h2><p>{t('progress.noDeckText')}</p></section></main>;
-  return <ProgressForDeck deck={deck} decks={decks.data} specialVerbs={specialVerbs} />;
+  const deck = resolveDeck(decks.data, params.get('deck'), specialVerbs ? user?.selected_verb_deck_id : user?.selected_deck_id);
+
+  function chooseDeck(value: string) {
+    const next = new URLSearchParams(params);
+    next.set('deck', value);
+    setParams(next);
+  }
+
+  const select = deck && decks.data.length > 1 && <DeckSelect decks={decks.data} value={deck.id} onChange={chooseDeck} />;
+  return <main className="page-wrap">
+    {specialVerbs ? select && <div className="page-header">{select}</div> : <PageHeader title={t('nav.progress')}>{select}</PageHeader>}
+    {deck ? <DeckProgress deck={deck} specialVerbs={specialVerbs} />
+      : <EmptyState icon={BarChart3} title={t(specialVerbs ? 'verbs.empty' : 'cards.noDeck')} />}
+  </main>;
 }
