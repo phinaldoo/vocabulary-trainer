@@ -363,6 +363,10 @@ kbd { border: 1px solid var(--border); border-radius: 5px; background: rgb(255 2
 .answer-form { margin-top: 20px; }
 .answer-form > label { display: block; margin-bottom: 8px; color: var(--ink); font-size: 12px; font-weight: 550; }
 .answer-form > div { display: grid; grid-template-columns: 1fr auto; gap: 9px; }
+.answer-characters { grid-column: 1; grid-row: 2; display: flex; flex-wrap: wrap; gap: 6px; }
+.answer-characters button { min-width: 40px; min-height: 40px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); font-size: 17px; cursor: pointer; }
+.answer-characters button:hover { background: var(--surface-soft); border-color: var(--border-hover); }
+.answer-characters button:active { background: var(--primary-soft); }
 .answer-form input { min-width: 0; height: 50px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); padding: 0 16px; font-size: 16px; transition: border-color 140ms ease; }
 .answer-form input:focus { border-color: var(--ink); outline: none; }
 .answer-form > p { margin: 9px 3px 0; display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 10px; }

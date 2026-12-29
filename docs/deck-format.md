@@ -59,6 +59,10 @@ Each side declares one matcher:
 
 - `generic-v1`: Unicode-aware, case-insensitive exact matching after punctuation
   and whitespace normalization. Put accepted alternatives in `answers`.
+  For Spanish answers (`es` or a regional tag such as `es-MX`), learners can
+  omit acute accents and the dots on `ü`. For example, `como estas` counts
+  for `¿Cómo estás?`. Misplaced accents and spelling changes still count as
+  mistakes, and `ñ` remains distinct from `n`. The solution keeps its spelling.
 - `german-v1`: German dictionary-form matching with article, parenthesis, and
   common keyboard-spelling handling. All comma-/semicolon-separated meanings and
   separate utterances are required, in any order. Slash variants remain alternatives;

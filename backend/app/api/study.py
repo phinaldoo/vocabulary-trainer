@@ -41,6 +41,8 @@ def answer_fingerprint(answer: str) -> str:
 def match_kind(result: MatchResult) -> str | None:
     if not result.correct:
         return None
+    if result.omitted_accents:
+        return "omitted_accents"
     if result.order_insensitive:
         return "reordered"
     if result.parentheses_optional:
@@ -48,6 +50,16 @@ def match_kind(result: MatchResult) -> str | None:
     if result.article_insensitive:
         return "article_optional"
     return "exact"
+
+
+def match_item_answer(item: StudySessionItem, answer: str) -> MatchResult:
+    return match_card_answer(
+        answer,
+        item.solution_snapshot,
+        item.accepted_answers_snapshot,
+        matcher_profile=item.matcher_profile,
+        answer_language=item.answer_language,
+    )
 
 
 async def replay_review(
@@ -111,12 +123,7 @@ async def check_answer(
         raise ApiError(409, "wrong_study_mode", "Diese Lerneinheit verwendet den Aufdeckmodus.")
     if item.reviewed_at is not None:
         raise ApiError(409, "already_reviewed", "Diese Karte wurde bereits bewertet.")
-    result = match_card_answer(
-        payload.answer,
-        item.solution_snapshot,
-        item.accepted_answers_snapshot,
-        matcher_profile=item.matcher_profile,
-    )
+    result = match_item_answer(item, payload.answer)
     item.revealed_at = datetime.now(UTC)
     item.checked_answer_hash = answer_fingerprint(payload.answer)
     item.checked_correct = result.correct
@@ -212,12 +219,7 @@ async def review(
                 "answer_not_checked",
                 "Bitte prüfe diese Antwort zuerst.",
             )
-        matched = match_card_answer(
-            payload.response.answer,
-            item.solution_snapshot,
-            item.accepted_answers_snapshot,
-            matcher_profile=item.matcher_profile,
-        )
+        matched = match_item_answer(item, payload.response.answer)
         correct = matched.correct or payload.response.accept_as_correct
         effective_rating = payload.response.rating if correct else 0
         answer = payload.response.answer
