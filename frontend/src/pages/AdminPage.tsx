@@ -117,6 +117,7 @@ export function AdminPage() {
   const [importText, setImportText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [importProblems, setImportProblems] = useState<readonly string[]>([]);
   const [notice, setNotice] = useState('');
   const selectedDeck = decks.data?.find((deck) => deck.id === selectedDeckId) ?? decks.data?.[0] ?? null;
   const sections = useResource(
@@ -286,7 +287,7 @@ export function AdminPage() {
   }
 
   async function importDeck(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setBusy(true); setError('');
+    event.preventDefault(); setBusy(true); setError(''); setImportProblems([]);
     try {
       const manifest = JSON.parse(importText) as unknown;
       const result = await api<ImportResult>('/admin/import', { method: 'POST', body: JSON.stringify(manifest) });
@@ -294,6 +295,7 @@ export function AdminPage() {
       showMessage(result.unchanged ? t('admin.importUnchanged') : t('admin.importResult', { created: number(result.created_cards), updated: number(result.updated_cards), archived: number(result.archived_cards) }));
     } catch (caught) {
       if (caught instanceof SyntaxError) setError(t('admin.importJsonError'));
+      else if (caught instanceof ApiError && caught.details.length > 0) setImportProblems(caught.details);
       else handleError(caught, t('admin.importError'));
     } finally { setBusy(false); }
   }
@@ -301,6 +303,7 @@ export function AdminPage() {
   async function loadImportFile(file: File | undefined) {
     if (!file) return;
     if (file.size > 10 * 1024 * 1024) { setError(t('admin.importSizeError')); return; }
+    setImportProblems([]);
     setImportText(await file.text());
   }
 
@@ -390,7 +393,11 @@ export function AdminPage() {
           <PanelHeader title={t('admin.importTitle')} />
           <form className="admin-form" onSubmit={importDeck}>
             <Field label={t('admin.jsonFile')}><input type="file" accept="application/json,.json" onChange={(event) => void loadImportFile(event.target.files?.[0])} /></Field>
-            <Field label={t('admin.manifestPreview')}><textarea className="code" rows={9} spellCheck={false} value={importText} onChange={(event) => setImportText(event.target.value)} placeholder='{"schemaVersion":1,"id":"..."}' /></Field>
+            <Field label={t('admin.manifestPreview')}><textarea className="code" rows={9} spellCheck={false} value={importText} onChange={(event) => { setImportProblems([]); setImportText(event.target.value); }} placeholder='{"schemaVersion":1,"id":"..."}' /></Field>
+            {importProblems.length > 0 && <div className="form-error" role="alert">
+              <strong>{t('admin.importError')}</strong>
+              <ul lang="en">{importProblems.map((problem, index) => <li key={index}>{problem}</li>)}</ul>
+            </div>}
             <button className="button primary" disabled={busy || !importText.trim()}><FileUp /> {t('admin.validateImport')}</button>
           </form>
         </section>

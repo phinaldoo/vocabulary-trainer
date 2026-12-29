@@ -305,6 +305,14 @@ function Study({ session, setSession, leave, specialVerbs }: { session: StudySes
     return () => { mountedRef.current = false; };
   }, []);
 
+  function insertCharacter(character: string) {
+    const input = inputRef.current;
+    if (!input || inFlightRef.current) return;
+    input.setRangeText(character, input.selectionStart ?? 0, input.selectionEnd ?? 0, 'end');
+    setAnswer(input.value);
+    input.focus();
+  }
+
   async function check(event: FormEvent) {
     event.preventDefault();
     if (!card || !answer.trim() || inFlightRef.current) return;
@@ -414,6 +422,8 @@ function Study({ session, setSession, leave, specialVerbs }: { session: StudySes
   const answerLabel = card.direction === 'forward' ? session.back_label : session.front_label;
   const suggestedRating = checked?.correct ? 2 : 0;
 
+  const correctLabel = checked?.match_kind === 'omitted_accents' ? 'learn.omittedAccents' : 'learn.correct';
+
   const front = (
     <div className="card-face card-front">
       <div className="card-meta">
@@ -464,6 +474,15 @@ function Study({ session, setSession, leave, specialVerbs }: { session: StudySes
           <div>
             <input ref={inputRef} id="answer" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="go" lang={card.answer_language}
               value={answer} readOnly={submitting} onChange={(event) => setAnswer(event.target.value)} placeholder={answerLabel} />
+            {/^es(?:-|$)/i.test(card.answer_language) && (
+              <div className="answer-characters" role="group" aria-label={t('learn.spanishCharacters')}>
+                {Array.from('áéíóúüñ¿¡', (character) => (
+                  <button type="button" lang="es" key={character} disabled={submitting}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => insertCharacter(character)}>{character}</button>
+                ))}
+              </div>
+            )}
             <button className="button primary" disabled={!answer.trim() || submitting}>{t('learn.check')}</button>
           </div>
         </form>}
@@ -471,7 +490,7 @@ function Study({ session, setSession, leave, specialVerbs }: { session: StudySes
           <header className="answer-result-header">
             {checked.correct ? <Check aria-hidden="true" /> : <X aria-hidden="true" />}
             <div className="answer-result-copy" id="answer-result">
-              <strong>{t(checked.correct ? 'learn.correct' : checked.missing_meanings?.length ? 'learn.incomplete' : 'learn.notQuite')}</strong>
+              <strong>{t(checked.correct ? correctLabel : checked.missing_meanings?.length ? 'learn.incomplete' : 'learn.notQuite')}</strong>
               <span><HighlightedSolution solution={checked.solution} answer={answer} language={card.answer_language} /></span>
               {!checked.correct && !!checked.missing_meanings?.length && <small>{t('learn.missingMeanings')} <b lang={card.answer_language}>{checked.missing_meanings.join(' · ')}</b></small>}
               {!checked.correct && <small>{t('learn.yourAnswer')}: <q lang={card.answer_language}>{answer.trim()}</q></small>}

@@ -155,6 +155,41 @@ describe('Lernmodus', () => {
     })));
   });
 
+  it('inserts Spanish characters at the caret and replaces selected text without submitting', async () => {
+    const original = mockApi.getMockImplementation()!;
+    mockApi.mockImplementation((path: string, options?: RequestInit) => {
+      if (path === '/study-sessions/session-1') return Promise.resolve({
+        ...session, input_mode: 'typing', cards: [{ ...session.cards[0], answer_language: 'ES-MX' }],
+      });
+      if (path.endsWith('/check')) return Promise.resolve({
+        correct: true, solution: '¡Qué año!', match_kind: 'omitted_accents',
+      });
+      return original(path, options);
+    });
+    const user = userEvent.setup();
+    render(<I18nProvider><MemoryRouter initialEntries={['/lernen?session=session-1']}><LearnPage /></MemoryRouter></I18nProvider>);
+    const input = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Your answer' });
+    expect(screen.getByRole('group', { name: 'Spanish characters' })).toHaveTextContent('áéíóúüñ¿¡');
+    await user.type(input, 'Que ano!');
+    input.setSelectionRange(5, 6);
+    await user.click(screen.getByRole('button', { name: 'ñ' }));
+    expect(input).toHaveValue('Que año!');
+    expect(input).toHaveFocus();
+    expect(input.selectionStart).toBe(6);
+    input.setSelectionRange(0, 0);
+    await user.click(screen.getByRole('button', { name: '¡' }));
+    expect(input).toHaveValue('¡Que año!');
+    expect(input.selectionStart).toBe(1);
+    expect(mockApi.mock.calls.some(([path]) => path.endsWith('/check'))).toBe(false);
+    await user.keyboard('{Enter}');
+    expect(await screen.findByText('Accepted without accents')).toBeInTheDocument();
+    expect(screen.getByText('¡Qué año!')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Spanish characters' })).not.toBeInTheDocument();
+    expect(mockApi).toHaveBeenCalledWith('/study-sessions/session-1/check', expect.objectContaining({
+      body: JSON.stringify({ item_id: 'item-1', answer: '¡Que año!' }),
+    }));
+  });
+
   it.each([
     { answer: 'gehen', solution: 'gehen, laufen (zu Fuß)', bold: ['gehen'] },
     { answer: '  GEHEN  ', solution: 'gehen, gehen lassen', bold: ['gehen', 'gehen'] },
@@ -171,6 +206,7 @@ describe('Lernmodus', () => {
     const user = userEvent.setup();
     const { container } = render(<I18nProvider><MemoryRouter initialEntries={['/lernen?session=session-1']}><LearnPage /></MemoryRouter></I18nProvider>);
     await user.type(await screen.findByRole('textbox', { name: 'Your answer' }), answer);
+    expect(screen.queryByRole('group', { name: 'Spanish characters' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Check' }));
     await screen.findByRole('button', { name: /Next card/ });
     const displayedSolution = container.querySelector('.answer-result-copy span[lang]');

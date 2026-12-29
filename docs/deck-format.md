@@ -43,7 +43,14 @@ import runs in one database transaction.
   keys inside that deck. Keep all three stable across versions.
 - `version` must increase when content changes. Importing the exact same file is
   idempotent; different content with the same version is rejected.
-- `order` values must be unique within their deck or section collection.
+- Section `order` values must be unique within the deck. Card `order` values must
+  be unique within their section, so numbering may restart in every section.
+  Cards without a section form a separate group.
+- If no card `order` repeats anywhere in the deck, the values are stored as
+  written. Otherwise the importer numbers all cards consecutively by section
+  order, then card order, placing unsectioned cards last. Adding a card in
+  the middle can then change which
+  direction later cards use in mixed study; deck-wide unique values avoid this.
 - The optional `license` and `attribution` fields describe deck content rights.
 - A card may omit `section` or set it to `null`.
 - Cards missing from a newer manifest are archived, not deleted. Existing study
@@ -59,6 +66,10 @@ Each side declares one matcher:
 
 - `generic-v1`: Unicode-aware, case-insensitive exact matching after punctuation
   and whitespace normalization. Put accepted alternatives in `answers`.
+  For Spanish answers (`es` or a regional tag such as `es-MX`), learners can
+  omit acute accents and the dots on `ü`. For example, `como estas` counts
+  for `¿Cómo estás?`. Misplaced accents and spelling changes still count as
+  mistakes, and `ñ` remains distinct from `n`. The solution keeps its spelling.
 - `german-v1`: German dictionary-form matching with article, parenthesis, and
   common keyboard-spelling handling. All comma-/semicolon-separated meanings and
   separate utterances are required, in any order. Slash variants remain alternatives;

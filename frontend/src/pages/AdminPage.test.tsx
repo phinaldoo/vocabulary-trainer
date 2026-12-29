@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminPage } from './AdminPage';
+import { ApiError } from '../api/client';
 import { I18nProvider } from '../i18n';
 
 const mockApi = vi.hoisted(() => vi.fn());
@@ -137,6 +138,28 @@ describe('Adminbereich', () => {
     await user.click(screen.getByRole('button', { name: 'New deck' }));
     expect(screen.getByLabelText('Deck ID')).toHaveFocus();
     expect(screen.getAllByLabelText('Title').map((input) => (input as HTMLInputElement).value)).toEqual(['', 'Test deck']);
+  });
+
+  it('explains why a manifest was rejected and clears the reasons on the next import', async () => {
+    const original = mockApi.getMockImplementation()!;
+    const problem = 'Cards card-1 and card-2 both use order 1 in section section-1';
+    let importResult: () => Promise<unknown> = () =>
+      Promise.reject(new ApiError('Check your entries.', 422, 'validation_error', [problem]));
+    mockApi.mockImplementation((path: string, options?: RequestInit) =>
+      path === '/admin/import' ? importResult() : original(path, options));
+    const user = userEvent.setup();
+    render(<I18nProvider><MemoryRouter><AdminPage /></MemoryRouter></I18nProvider>);
+    await user.click(await screen.findByLabelText('Manifest preview'));
+    await user.paste('{}');
+    await user.click(screen.getByRole('button', { name: /Validate and import/ }));
+    expect(await screen.findByText(problem)).toBeInTheDocument();
+
+    importResult = () => Promise.resolve({
+      deck: { id: 'deck-1' }, created_cards: 2, updated_cards: 0, archived_cards: 0, unchanged: false,
+    });
+    await user.click(screen.getByRole('button', { name: /Validate and import/ }));
+    expect(await screen.findByText(/2 cards created/)).toBeInTheDocument();
+    expect(screen.queryByText(problem)).not.toBeInTheDocument();
   });
 
   it('allows an administrator to promote a learner', async () => {

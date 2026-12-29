@@ -234,6 +234,8 @@ export const messageRows = [
   ['learn.leave', 'Leave study session', '退出学习单元', 'अध्ययन सत्र छोड़ें', 'Salir de la sesión', 'Lerneinheit verlassen'],
   ['learn.newCard', 'New', '新卡', 'नया', 'Nueva', 'Neu'],
   ['learn.yourAnswer', 'Your answer', '你的答案', 'आपका उत्तर', 'Tu respuesta', 'Deine Antwort'],
+  ['learn.spanishCharacters', 'Spanish characters', '西班牙语特殊字符', 'स्पैनिश अक्षर और चिह्न', 'Caracteres del español', 'Spanische Sonderzeichen'],
+  ['learn.omittedAccents', 'Accepted without accents', '已接受省略重音符号的答案', 'बिना उच्चारण चिह्नों के स्वीकार किया गया', 'Se acepta sin tildes o diéresis', 'Ohne Akzente akzeptiert'],
   ['learn.check', 'Check', '检查', 'जाँचें', 'Comprobar', 'Prüfen'],
   ['learn.incomplete', 'Not yet complete', '尚未完整', 'अभी अधूरा है', 'Aún incompleto', 'Noch nicht vollständig'],
   ['learn.missingMeanings', 'Missing meanings:', '缺少的释义：', 'छूटे हुए अर्थ:', 'Significados que faltan:', 'Fehlende Bedeutungen:'],

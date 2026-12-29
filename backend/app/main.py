@@ -17,7 +17,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from app.api import account, admin, auth, catalog, progress, special_verbs, study
 from app.config import Settings, get_settings
 from app.database import create_database
-from app.errors import ApiError, api_error_handler
+from app.errors import ApiError, api_error_handler, validation_details
 from app.models import Base, Card, Deck
 
 
@@ -133,14 +133,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_exception_handler(ApiError, api_error_handler)  # type: ignore[arg-type]
 
     @app.exception_handler(RequestValidationError)
-    async def validation_error(request: Request, _: RequestValidationError) -> JSONResponse:
+    async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+        error: dict[str, object] = {
+            "code": "validation_error",
+            "message": "Bitte prüfe deine Eingaben.",
+        }
+        if request.url.path == f"{config.api_prefix}/admin/import":
+            error["details"] = validation_details(exc.errors())
         return JSONResponse(
             status_code=422,
             content={
-                "error": {
-                    "code": "validation_error",
-                    "message": "Bitte prüfe deine Eingaben.",
-                },
+                "error": error,
                 "request_id": getattr(request.state, "request_id", None),
             },
             headers={"Cache-Control": "private, no-store"},

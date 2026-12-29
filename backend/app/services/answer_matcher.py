@@ -130,6 +130,7 @@ class MatchResult:
     article_insensitive: bool = False
     order_insensitive: bool = False
     parentheses_optional: bool = False
+    omitted_accents: bool = False
     missing_meanings: tuple[str, ...] = ()
 
 
@@ -566,16 +567,31 @@ def validate_expected(expected: str, *, language: str) -> None:
 
 
 SUPPORTED_MATCHERS = {"generic-v1", "german-v1", "latin-v1", "latin-principal-parts-v1"}
+SPANISH_PLAIN_VOWELS = dict(zip("áéíóúü", "aeiouu", strict=True))
 
 
-def _generic_match(answer: str, expected: str) -> MatchResult:
-    normalized_input = normalize_text(answer)
-    normalized_expected = normalize_text(expected)
-    return MatchResult(
-        correct=bool(normalized_input) and normalized_input == normalized_expected,
-        normalized_input=normalized_input,
-        matched_variant=expected if normalized_input == normalized_expected else None,
-    )
+def _generic_match(answer: str, candidates: list[str], *, spanish: bool) -> MatchResult:
+    normalized = normalize_text(answer)
+    fallback = None
+    for candidate in candidates:
+        target = normalize_text(candidate)
+        if normalized and normalized == target:
+            return MatchResult(correct=True, normalized_input=normalized, matched_variant=candidate)
+
+        # Prefer exact alternatives. Allow omitted marks, never misplaced ones or n for ñ.
+        if not spanish or fallback or not normalized or len(normalized) != len(target):
+            continue
+        if all(
+            typed == letter or typed == SPANISH_PLAIN_VOWELS.get(letter)
+            for typed, letter in zip(normalized, target, strict=True)
+        ):
+            fallback = MatchResult(
+                correct=True,
+                normalized_input=normalized,
+                matched_variant=candidate,
+                omitted_accents=True,
+            )
+    return fallback or MatchResult(correct=False, normalized_input=normalized)
 
 
 def match_card_answer(
@@ -584,23 +600,24 @@ def match_card_answer(
     accepted_answers: list[str],
     *,
     matcher_profile: str,
+    answer_language: str = "",
 ) -> MatchResult:
     """Match a frozen card answer using its declared, language-aware profile."""
 
     if matcher_profile not in SUPPORTED_MATCHERS:
         raise ValueError(f"Unsupported matcher profile: {matcher_profile}")
     candidates = [expected, *accepted_answers]
+    if matcher_profile in {"generic-v1", "latin-principal-parts-v1"}:
+        # Principal parts require the entire ordered sequence, including parenthesized forms.
+        spanish = (
+            matcher_profile == "generic-v1" and answer_language.partition("-")[0].lower() == "es"
+        )
+        return _generic_match(answer, candidates, spanish=spanish)
+
+    language = "de" if matcher_profile == "german-v1" else "la"
     partial_result = None
     for candidate in candidates:
-        if matcher_profile == "german-v1":
-            result = match_text(answer, candidate, language="de")
-        elif matcher_profile == "latin-v1":
-            result = match_text(answer, candidate, language="la")
-        else:
-            # Principal-parts practice requires the entire ordered sequence.
-            # Normalization ignores punctuation, parentheses and missing-form dashes,
-            # but retains every actual form (unlike the optional parts in latin-v1).
-            result = _generic_match(answer, candidate)
+        result = match_text(answer, candidate, language=language)
         if result.correct:
             return result
         if result.missing_meanings and partial_result is None:
