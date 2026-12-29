@@ -27,7 +27,14 @@ export function DashboardPage() {
     </EmptyState>
   </main>;
 
-  const sectionCount = user?.selected_section_ids?.length ?? (user?.selected_section_id ? 1 : 0);
+  // The API's due count covers the entire deck, even when practice is filtered.
+  const sectionCount = user?.selected_deck_id === deck.id
+    ? user.selected_section_ids?.length ?? (user.selected_section_id ? 1 : 0)
+    : 0;
+  const sectionPractice = data.due_count > 0 && sectionCount > 0;
+  const sessionTitle = data.due_count === 0 ? t('dashboard.doneToday')
+    : sectionPractice ? deck.title
+    : t(data.due_count === 1 ? 'common.cardsOne' : 'common.cardsMany', { count: number(data.due_count) });
   // The count covers due and new cards, so a saved "mistakes only" choice must not narrow it.
   const quickStart = user?.selection_mode === 'mistakes' ? '/lernen?start=1&selection=scheduled' : '/lernen?start=1';
   const goal = user?.daily_goal ?? 12;
@@ -41,8 +48,8 @@ export function DashboardPage() {
 
       <div className="dashboard-grid">
         <section className="session-card inverse">
-          <h2>{data.due_count > 0 ? t(data.due_count === 1 ? 'common.cardsOne' : 'common.cardsMany', { count: number(data.due_count) }) : t('dashboard.doneToday')}</h2>
-          <p>{deck.title}{sectionCount > 0 && ` · ${t(sectionCount === 1 ? 'learn.sectionsOne' : 'learn.sectionsMany', { count: number(sectionCount) })}`}</p>
+          <h2>{sessionTitle}</h2>
+          <p>{sectionPractice ? t(sectionCount === 1 ? 'learn.sectionsOne' : 'learn.sectionsMany', { count: number(sectionCount) }) : deck.title}</p>
           <div className="actions">
             {/* With cards due, the saved settings start right away. Otherwise there is a choice to make. */}
             <Link className="button primary large" to={data.due_count > 0 ? quickStart : '/lernen'}>{t('dashboard.start')} <ArrowRight /></Link>
@@ -77,11 +84,11 @@ export function DashboardPage() {
           </div>
         </section>
 
-        <section className="panel panel-body">
+        <section className="panel panel-body deck-summary">
           <PanelHeader title={t('nav.progress')} />
           <Stages stages={[
             { stage: 'mastered', label: t('cards.statusMastered'), value: data.mastered_count },
-            { stage: 'learning', label: t('dashboard.started'), value: data.learned_count - data.mastered_count },
+            { stage: 'learning', label: t('dashboard.inProgress'), value: data.learned_count - data.mastered_count },
             { stage: 'new', label: t('cards.statusNew'), value: data.total_count - data.learned_count },
           ]} />
         </section>

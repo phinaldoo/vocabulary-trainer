@@ -204,7 +204,7 @@ function Setup({ decks, start, specialVerbs }: { decks: Deck[]; start(config: St
 
       <div className="setup-layout">
         <section className="panel panel-body setup-content">
-          <DeckSelect decks={decks} value={deck.id} onChange={selectDeck} onSavingChange={setSavingDeck} disabled={starting} showLanguages />
+          <DeckSelect decks={decks} value={deck.id} onChange={selectDeck} onSavingChange={setSavingDeck} disabled={starting} />
           {sections.loading ? <PageLoading />
             : sections.error || !availableSections ? <PageError message={sections.error} retry={() => void sections.reload()} />
               : <SectionPicker sections={availableSections} selected={sectionIds} onSelect={selectSection} />}
@@ -399,7 +399,7 @@ function Study({ session, setSession, leave, specialVerbs }: { session: StudySes
           event.preventDefault();
           void rate(event.key === 'ArrowRight' || event.key === '2');
         }
-      } else if (session.input_mode === 'typing' && checked && !interactive && ['1', '2', '3', '4'].includes(event.key)) {
+      } else if (session.input_mode === 'typing' && checked && (!interactive || target?.closest('.answer-result')) && ['1', '2', '3', '4'].includes(event.key)) {
         event.preventDefault(); void rate(Number(event.key) - 1);
       }
     }
@@ -463,7 +463,7 @@ function Study({ session, setSession, leave, specialVerbs }: { session: StudySes
           <label className="sr-only" htmlFor="answer">{t('learn.yourAnswer')}</label>
           <div>
             <input ref={inputRef} id="answer" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="go" lang={card.answer_language}
-              value={answer} onChange={(event) => setAnswer(event.target.value)} placeholder={t('learn.answerPlaceholder', { language: answerLabel })} />
+              value={answer} readOnly={submitting} onChange={(event) => setAnswer(event.target.value)} placeholder={answerLabel} />
             <button className="button primary" disabled={!answer.trim() || submitting}>{t('learn.check')}</button>
           </div>
         </form>}

@@ -10,12 +10,11 @@ type Props = {
   value: string;
   onChange(value: string): void;
   label?: string;
-  showLanguages?: boolean;
   disabled?: boolean;
   onSavingChange?(saving: boolean): void;
 };
 
-export function DeckSelect({ decks, value, onChange, label, showLanguages, disabled, onSavingChange }: Props) {
+export function DeckSelect({ decks, value, onChange, label, disabled, onSavingChange }: Props) {
   const { rememberDeck } = useAuth();
   const { t } = useI18n();
   const [saving, setSaving] = useState('');
@@ -48,7 +47,7 @@ export function DeckSelect({ decks, value, onChange, label, showLanguages, disab
     <Select aria-label={label ?? t('common.deck')} value={saving || value} disabled={disabled || Boolean(saving)}
       onChange={event => void choose(event.target.value)}>
       {decks.map(deck => <option key={deck.id} value={deck.id}>
-        {deck.title}{showLanguages && ` · ${deck.front_label} → ${deck.back_label}`}
+        {deck.title}
       </option>)}
     </Select>
     {error && <p className="field-hint" role="alert">{error}</p>}

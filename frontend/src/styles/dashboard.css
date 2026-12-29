@@ -34,6 +34,12 @@
 .difficult-list small { display: block; color: var(--muted); font-size: var(--text-sm); overflow-wrap: anywhere; }
 .difficult-list svg { width: 16px; height: 16px; color: var(--muted); }
 
+/* Keep the legend in the same order as the segments in the bar. */
+.deck-summary .stages dl { grid-template-columns: 1fr; gap: 0; }
+.deck-summary .stages dl > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 8px; }
+.deck-summary .stages dl > div + div { border-top: 1px solid var(--border); }
+.deck-summary .stages dd { margin: 0; font-size: var(--text-lg); }
+
 /* Progress page */
 .figure-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: center; padding: var(--panel-padding); }
 .figure-pair > div + div { border-left: 1px solid var(--border); padding-left: 24px; }

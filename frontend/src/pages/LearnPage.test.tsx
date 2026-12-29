@@ -658,6 +658,25 @@ describe('Lernmodus', () => {
     });
   });
 
+  it.each(['1', '2', '3', '4'])('uses rating shortcut %s while Next card has focus', async (key) => {
+    const original = mockApi.getMockImplementation()!;
+    mockApi.mockImplementation((path: string, options?: RequestInit) => {
+      if (path === '/study-sessions/session-1') return Promise.resolve({ ...session, input_mode: 'typing' });
+      if (path.endsWith('/check')) return Promise.resolve({ correct: true, solution: 'qarilo-82' });
+      if (path.endsWith('/reviews')) return Promise.resolve({ reviewed: 1, correct_reviewed: 1, complete: true });
+      return original(path, options);
+    });
+    const user = userEvent.setup();
+    render(<I18nProvider><MemoryRouter initialEntries={['/lernen?session=session-1']}><LearnPage /></MemoryRouter></I18nProvider>);
+    await user.type(await screen.findByRole('textbox'), 'qarilo-82{Enter}');
+    expect(await screen.findByRole('button', { name: 'Next card' })).toHaveFocus();
+    await user.keyboard(key);
+    expect(await screen.findByRole('button', { name: 'New session' })).toBeInTheDocument();
+    const reviews = mockApi.mock.calls.filter(([path]) => path.endsWith('/reviews'));
+    expect(reviews).toHaveLength(1);
+    expect(JSON.parse(String(reviews[0]?.[1]?.body)).response.rating).toBe(Number(key) - 1);
+  });
+
   it.each(['Enter', 'click'] as const)('finishes the last card using %s without choosing difficulty', async (action) => {
     mockApi.mockImplementation((path: string) => {
       if (path === '/decks?kind=all') return Promise.resolve([deck]);

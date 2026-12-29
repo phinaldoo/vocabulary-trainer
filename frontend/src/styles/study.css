@@ -100,12 +100,12 @@
   .setup-layout { grid-template: "content" "options" "start" / minmax(0, 1fr); }
 
   /* The start action stays in reach while the options scroll. */
-  .start-bar { position: sticky; bottom: calc(var(--mobile-nav) + 12px); z-index: 20; }
-  .start-bar .button { box-shadow: 0 0 0 4px var(--bg), var(--shadow-raised); }
+  .start-bar { position: sticky; bottom: var(--mobile-nav); z-index: 20; margin-inline: calc(-1 * var(--page-gutter)); border-top: 1px solid var(--border); padding: 12px var(--page-gutter); background: var(--bg); }
+  .page-wrap:has(.start-bar) { padding-bottom: 0; }
 }
 
 @media (max-width: 620px) {
-  .section-list { max-height: min(420px, 56svh); }
+  .section-list { max-height: none; overflow: visible; }
   .study-shell { padding: 0 16px 24px; }
   .study-header { min-height: 64px; gap: 12px; }
   .study-stage { margin-top: 18px; }

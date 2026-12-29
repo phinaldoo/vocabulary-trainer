@@ -28,7 +28,7 @@ describe('dashboard', () => {
     expect(screen.getByRole('link', { name: 'Start learning' })).toHaveAttribute('href', '/lernen?start=1');
     expect(screen.getByText('10 of 25')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /last seven days: .*4.*10/ })).toBeInTheDocument();
-    for (const [label, value] of [['Mastered', '20'], ['Started', '40'], ['New', '40']]) {
+    for (const [label, value] of [['Mastered', '20'], ['In progress', '40'], ['New', '40']]) {
       expect(screen.getByText(label!).nextElementSibling).toHaveTextContent(value!);
     }
   });
@@ -36,7 +36,9 @@ describe('dashboard', () => {
   it('names the remembered sections and does not limit due cards to mistakes', async () => {
     Object.assign(auth.user, { selected_section_ids: ['a', 'b'], selection_mode: 'mistakes' });
     setup();
-    expect(await screen.findByText('Latin · 2 sections')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Latin' })).toBeInTheDocument();
+    expect(screen.getByText('2 sections')).toBeInTheDocument();
+    expect(screen.queryByText('25 cards')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Start learning' })).toHaveAttribute('href', '/lernen?start=1&selection=scheduled');
   });
 

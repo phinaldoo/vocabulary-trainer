@@ -156,12 +156,11 @@ export function VocabularyPage({ specialVerbs = false }: { specialVerbs?: boolea
   return <main className="page-wrap">
     {!specialVerbs && <PageHeader title={t('cards.title')} />}
     <section className="catalog-controls panel">
-      <SearchField value={query} onChange={(value) => updateParams({ q: value })} label={t('cards.searchLabel')}
-        placeholder={t('cards.searchPlaceholder', { front: deck.front_label, back: deck.back_label })} />
-      <DeckSelect decks={decks.data} value={deck.id} label={t('cards.chooseDeck')} onChange={(id) => {
+      <SearchField value={query} onChange={(value) => updateParams({ q: value })} label={t('cards.searchLabel')} />
+      {decks.data.length > 1 && <DeckSelect decks={decks.data} value={deck.id} label={t('cards.chooseDeck')} onChange={(id) => {
         setSelected(null);
         updateParams({ deck: id, section: null });
-      }} />
+      }} />}
       <Select aria-label={t('cards.filterSection')} value={sectionId} onChange={(event) => updateParams({ section: event.target.value })}>
         <option value="">{t('common.allSections')}</option>
         {sections.data?.map((section) => <option key={section.id} value={section.id}>{section.title}</option>)}

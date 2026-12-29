@@ -1,4 +1,5 @@
 .catalog-controls { display: grid; grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr)); gap: 12px; padding: 18px; }
+.catalog-controls:not(:has(> .field)) { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
 .catalog-controls .chips { grid-column: 1 / -1; padding-top: 2px; }
 
 .catalog-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; min-height: 48px; margin-top: 4px; scroll-margin-top: calc(var(--mobile-header) + 12px); }
@@ -22,6 +23,8 @@
 .card-open:focus-visible::after { outline: 3px solid var(--focus); outline-offset: 2px; }
 .vocabulary-card-body > p { margin-top: 4px; color: var(--muted); overflow-wrap: anywhere; }
 
+.vocabulary-table tr > :nth-child(-n+2) { min-width: min(42vw, 144px); }
+.vocabulary-table .word-detail-link { overflow-wrap: break-word; }
 .vocabulary-table .select { min-width: 128px; }
 
 .vocabulary-metadata { display: grid; gap: 6px; width: 100%; margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px; text-align: left; }
@@ -55,7 +58,7 @@
 
 @media (max-width: 900px) {
   .catalog-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .catalog-controls > .input-group { grid-column: 1 / -1; }
+  .catalog-controls:has(> .field) > .input-group { grid-column: 1 / -1; }
 }
 
 @media (max-width: 620px) {
@@ -66,4 +69,9 @@
   .catalog-sort, .catalog-sort .select { flex: 1; }
   .verb-practice .actions .button { flex: 1 1 100%; }
   .card-dialog .dialog-actions { margin-top: 28px; }
+}
+
+@media (max-width: 500px) {
+  .catalog-controls, .catalog-controls:not(:has(> .field)) { grid-template-columns: minmax(0, 1fr); }
+  .vocabulary-table :is(th, td) { padding-inline: 12px; }
 }
