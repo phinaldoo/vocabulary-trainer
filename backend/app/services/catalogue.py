@@ -39,6 +39,28 @@ def manifest_digest(manifest: DeckManifest) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
+def card_sort_orders(manifest: DeckManifest) -> dict[str, int]:
+    """Return a deck-wide position for every card, keyed by card ID.
+
+    Cards may be numbered per section, but stored positions are unique per deck.
+    Orders that are already unique are kept: mixed study derives a card's
+    direction from its position, so renumbering would needlessly change it.
+    """
+
+    if len({card.order for card in manifest.cards}) == len(manifest.cards):
+        return {card.id: card.order for card in manifest.cards}
+    section_orders = {section.id: section.order for section in manifest.sections}
+    ordered = sorted(
+        manifest.cards,
+        key=lambda card: (
+            card.section is None,
+            section_orders[card.section] if card.section is not None else 0,
+            card.order,
+        ),
+    )
+    return {card.id: position for position, card in enumerate(ordered, start=1)}
+
+
 async def deck_public(db: AsyncSession, deck: Deck) -> DeckPublic:
     section_count = int(
         await db.scalar(
@@ -207,6 +229,7 @@ async def import_manifest(
     created_cards = 0
     updated_cards = 0
     imported_cards: set[str] = set()
+    sort_orders = card_sort_orders(manifest)
     for entry in manifest.cards:
         imported_cards.add(entry.id)
         section_id = sections_by_key[entry.section].id if entry.section else None
@@ -217,7 +240,7 @@ async def import_manifest(
                 deck_id=deck.id,
                 stable_key=entry.id,
                 section_id=section_id,
-                sort_order=entry.order,
+                sort_order=sort_orders[entry.id],
                 front_text=entry.front.text,
                 back_text=entry.back.text,
                 front_answers=entry.front.answers,
@@ -231,7 +254,7 @@ async def import_manifest(
             created_cards += 1
         else:
             card.section_id = section_id
-            card.sort_order = entry.order
+            card.sort_order = sort_orders[entry.id]
             card.front_text = entry.front.text
             card.back_text = entry.back.text
             card.front_answers = entry.front.answers

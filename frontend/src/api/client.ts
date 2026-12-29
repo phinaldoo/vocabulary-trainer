@@ -1,7 +1,7 @@
 import { translateCurrent } from '../i18n';
 import type { MessageKey } from '../i18n/messages';
 
-type ErrorEnvelope = { error?: { code?: string; message?: string } };
+type ErrorEnvelope = { error?: { code?: string; message?: string; details?: string[] } };
 
 const errorMessages: Record<string, MessageKey> = {
   invalid_verb_csv: 'verbs.fixErrors',
@@ -50,6 +50,7 @@ export class ApiError extends Error {
     message: string,
     readonly status: number,
     readonly code = 'request_failed',
+    readonly details: readonly string[] = [],
   ) {
     super(message);
   }
@@ -125,6 +126,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
       key ? translateCurrent(key) : translateCurrent('common.genericError'),
       response.status,
       code,
+      payload.error?.details,
     );
     if (response.status === 401) {
       window.dispatchEvent(new Event('vocabulary-trainer:unauthorized'));
