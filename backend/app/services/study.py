@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.deck_kinds import deck_kind
 from app.errors import ApiError
 from app.models import (
     Card,
@@ -114,6 +115,7 @@ async def create_study_session(
     payload: StudySessionCreate,
 ) -> StudySessionPublic:
     await lock_learning_state(db, user.id)
+    await db.refresh(user)
     deck = await db.scalar(
         select(Deck).where(Deck.id == payload.deck_id, Deck.status == "published")
     )
@@ -134,8 +136,32 @@ async def create_study_session(
     card_query = select(Card).where(Card.deck_id == deck.id, Card.active.is_(True))
     if section_ids:
         card_query = card_query.where(Card.section_id.in_(section_ids))
-    cards = list((await db.scalars(card_query.order_by(Card.sort_order))).all())
+    eligible_cards = card_query
+    if payload.new_only:
+        previous_progress = select(UserCardProgress.card_id).where(
+            UserCardProgress.user_id == user.id,
+            UserCardProgress.card_id == Card.id,
+        )
+        eligible_cards = eligible_cards.where(~previous_progress.exists())
+    elif payload.skip_known:
+        correct_review = select(ReviewEvent.id).where(
+            ReviewEvent.user_id == user.id,
+            ReviewEvent.card_id == Card.id,
+            ReviewEvent.was_correct.is_(True),
+        )
+        eligible_cards = eligible_cards.where(~correct_review.exists())
+    cards = list((await db.scalars(eligible_cards.order_by(Card.sort_order))).all())
     if not cards:
+        if (payload.new_only or payload.skip_known) and await db.scalar(
+            card_query.with_only_columns(Card.id).limit(1)
+        ):
+            if payload.new_only:
+                raise ApiError(409, "no_new_cards", "In dieser Auswahl gibt es keine neuen Karten.")
+            raise ApiError(
+                409,
+                "all_cards_known",
+                "Du hast alle Karten in dieser Auswahl schon einmal gewusst.",
+            )
         raise ApiError(409, "no_cards", "Für diese Auswahl sind keine Karten veröffentlicht.")
 
     ids = [card.id for card in cards]
@@ -236,12 +262,17 @@ async def create_study_session(
             )
         )
 
-    user.selected_deck_id = deck.id
-    user.selected_section_id = payload.section_id
-    user.selected_section_ids = [str(value) for value in section_ids]
-    user.direction = payload.direction
-    user.input_mode = payload.input_mode
-    user.selection_mode = payload.selection_mode
+    # Verb practice is independent of the ordinary vocabulary defaults, including
+    # direction and selection mode. A stale/legacy client cannot overwrite them.
+    if deck_kind(deck.front_matcher) == "vocabulary":
+        user.selected_deck_id = deck.id
+        user.selected_section_id = payload.section_id
+        user.selected_section_ids = [str(value) for value in section_ids]
+        user.direction = payload.direction
+        user.input_mode = payload.input_mode
+        user.selection_mode = payload.selection_mode
+    else:
+        user.selected_verb_deck_id = deck.id
     await db.commit()
     return await get_study_session(db, user.id, study_session.id)
 
@@ -314,6 +345,7 @@ async def get_study_session(
         if item.reviewed_at is None
     ]
     return StudySessionPublic(
+        kind=deck_kind(deck.front_matcher),
         selection_mode=study_session.selection_mode,
         id=study_session.id,
         deck_id=deck.id,

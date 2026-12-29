@@ -14,6 +14,8 @@ from pydantic import (
     model_validator,
 )
 
+from app.deck_kinds import DeckKind
+
 DisplayName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=80)]
 Password = Annotated[str, StringConstraints(min_length=10, max_length=128)]
 Direction = Literal["forward", "reverse", "mixed"]
@@ -22,7 +24,7 @@ InputMode = Literal["typing", "reveal"]
 SelectionMode = Literal["scheduled", "random", "adaptive", "mistakes"]
 UiLanguage = Literal["en", "zh-Hans", "hi", "es", "de"]
 DeckStatus = Literal["draft", "published", "archived"]
-MatcherProfile = Literal["generic-v1", "german-v1", "latin-v1"]
+MatcherProfile = Literal["generic-v1", "german-v1", "latin-v1", "latin-principal-parts-v1"]
 Difficulty = Literal["auto", "easy", "normal", "hard"]
 CardStatus = Literal["new", "learning", "familiar", "mastered", "difficult"]
 AnswerText = Annotated[
@@ -82,6 +84,7 @@ class UserPublic(BaseModel):
     input_mode: InputMode
     selection_mode: SelectionMode = "scheduled"
     selected_deck_id: uuid.UUID | None
+    selected_verb_deck_id: uuid.UUID | None
     selected_section_id: uuid.UUID | None
     selected_section_ids: list[uuid.UUID] | None = None
     created_at: datetime
@@ -326,7 +329,9 @@ class StudySessionCreate(BaseModel):
     direction: Direction
     input_mode: InputMode
     selection_mode: SelectionMode = "scheduled"
-    limit: int = Field(ge=1, le=50)
+    skip_known: bool = False
+    new_only: bool = False
+    limit: int = Field(ge=1, le=500)
 
     @model_validator(mode="after")
     def normalize_sections(self) -> StudySessionCreate:
@@ -356,6 +361,7 @@ class StudyCard(BaseModel):
 
 
 class StudySessionPublic(BaseModel):
+    kind: DeckKind = "vocabulary"
     selection_mode: SelectionMode
     id: uuid.UUID
     deck_id: uuid.UUID
