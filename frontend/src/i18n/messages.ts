@@ -361,6 +361,8 @@ export const messageRows = [
   ['learn.solutionIs', 'The matching answer is:', '对应答案是：', 'सही उत्तर है:', 'La respuesta correcta es:', 'Die passende Antwort lautet:'],
   ['learn.honestRating', 'Answer honestly so the next review is scheduled appropriately.', '请诚实评价，以便合理安排下次复习。', 'ईमानदारी से आकलन करें ताकि अगला दोहराव सही समय पर तय हो।', 'Evalúate con sinceridad para programar bien el próximo repaso.', 'Bewerte ehrlich – so wird die nächste Wiederholung passend geplant.'],
   ['learn.yourAnswer', 'Your answer', '你的答案', 'आपका उत्तर', 'Tu respuesta', 'Deine Antwort'],
+  ['learn.spanishCharacters', 'Spanish characters', '西班牙语特殊字符', 'स्पैनिश अक्षर और चिह्न', 'Caracteres del español', 'Spanische Sonderzeichen'],
+  ['learn.omittedAccents', 'Accepted without accents', '已接受省略重音符号的答案', 'बिना उच्चारण चिह्नों के स्वीकार किया गया', 'Se acepta sin tildes o diéresis', 'Ohne Akzente akzeptiert'],
   ['learn.answerPlaceholder', 'Enter an answer in {{language}} …', '输入{{language}}答案…', '{{language}} में उत्तर लिखें…', 'Escribe una respuesta en {{language}}…', 'Antwort auf {{language}} eingeben …'],
   ['learn.check', 'Check', '检查', 'जाँचें', 'Comprobar', 'Prüfen'],
   ['learn.incomplete', 'Not yet complete', '尚未完整', 'अभी अधूरा है', 'Aún incompleto', 'Noch nicht vollständig'],
